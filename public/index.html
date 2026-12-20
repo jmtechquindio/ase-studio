@@ -1,0 +1,218 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>ASE 1.2 Studio — Creación de Apps y Auditorías</title>
+  <link rel="stylesheet" href="/styles.css" />
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand">
+      <div class="brand-badge">ASE 1.2</div>
+      <div>
+        <h1>ASE Studio</h1>
+        <p class="subtitle">Ingeniería de Software Asistida por IA · Creación y Auditoría</p>
+      </div>
+    </div>
+    <nav class="tabs" aria-label="Navegación principal">
+      <button type="button" class="tab-btn active" data-tab="projects">Proyectos y Creación</button>
+      <button type="button" class="tab-btn" data-tab="audits">Auditorías</button>
+      <button type="button" class="tab-btn" data-tab="standard">Estándar ASE 1.2</button>
+    </nav>
+  </header>
+
+  <main class="container">
+    <div id="global-alert" class="alert hidden" role="status" aria-live="polite"></div>
+
+    <!-- TAB 1: PROYECTOS Y CREACIÓN DE APPS -->
+    <section id="tab-projects" class="tab-panel active">
+      <div class="panel-header">
+        <div>
+          <h2>Proyectos bajo ASE 1.2</h2>
+          <p class="muted">Diseña una nueva aplicación con diagnóstico, requisitos, riesgo y documentación automática.</p>
+        </div>
+        <button type="button" id="btn-toggle-creator" class="btn btn-primary">+ Nueva App ASE 1.2</button>
+      </div>
+
+      <div id="creator-card" class="card hidden">
+        <div class="card-header">
+          <h3>Asistente de Creación de App (Fases 1–5)</h3>
+          <button type="button" id="btn-close-creator" class="btn btn-ghost">Cerrar</button>
+        </div>
+
+        <form id="project-form" class="form-grid">
+          <div class="form-section">
+            <h4>1. Diagnóstico y Clasificación de Riesgo</h4>
+            <label>
+              Nombre de la aplicación *
+              <input type="text" name="name" required minlength="3" maxlength="100" placeholder="Ej. Gestor de Inventario Cloud" />
+            </label>
+            <label>
+              Descripción del problema y propósito *
+              <textarea name="description" rows="3" required minlength="10" placeholder="Qué problema resuelve, para quién y alcance inicial..."></textarea>
+            </label>
+            <div class="row-2">
+              <label>
+                Tipo de aplicación *
+                <select name="appType" id="select-app-type" required></select>
+              </label>
+              <label>
+                Clasificación de datos
+                <select name="dataClassification" id="select-data-class"></select>
+              </label>
+            </div>
+            <div class="row-2">
+              <label>
+                Nivel de riesgo (Sección 7) *
+                <select name="riskLevel" id="select-risk-level" required>
+                  <option value="bajo">Bajo — Prototipo / herramienta interna</option>
+                  <option value="medio" selected>Medio — Usuarios, BD o integraciones</option>
+                  <option value="alto">Alto — Datos sensibles, pagos o crítico</option>
+                </select>
+              </label>
+              <label>
+                Stack tecnológico
+                <input type="text" name="stack" placeholder="Ej. Node.js, PostgreSQL, React" />
+              </label>
+            </div>
+            <label>
+              Justificación del nivel de riesgo *
+              <input type="text" name="riskJustification" required minlength="5" placeholder="Ej. Almacena datos de clientes y autenticación JWT" />
+            </label>
+            <label class="checkbox-row">
+              <input type="checkbox" name="usesAI" />
+              <span>Incluye agentes de IA, LLM o servidores MCP (activa controles de prompt injection y evals)</span>
+            </label>
+          </div>
+
+          <div class="form-section">
+            <h4>2. Requisitos, Datos y Seguridad (una línea por ítem)</h4>
+            <label>
+              Usuarios objetivo
+              <textarea name="users" rows="2" placeholder="Administradores&#10;Clientes"></textarea>
+            </label>
+            <label>
+              Requisitos funcionales clave
+              <textarea name="requirements" rows="3" placeholder="Autenticación por rol&#10;Panel de métricas"></textarea>
+            </label>
+            <label>
+              Reglas de negocio
+              <textarea name="businessRules" rows="2" placeholder="No permitir stock negativo"></textarea>
+            </label>
+            <label>
+              Criterios de aceptación verificables
+              <textarea name="acceptanceCriteria" rows="2" placeholder="Suite de pruebas unitarias e integración en verde"></textarea>
+            </label>
+            <label>
+              Entidades del modelo de datos
+              <textarea name="entities" rows="2" placeholder="Usuario&#10;Producto&#10;Movimiento"></textarea>
+            </label>
+            <label>
+              Controles de seguridad previstos
+              <textarea name="securityControls" rows="2" placeholder="Validación de entradas&#10;Lockfiles verificados"></textarea>
+            </label>
+          </div>
+
+          <div class="proportionality-preview" id="creator-proportionality"></div>
+
+          <div class="form-actions">
+            <button type="submit" class="btn btn-primary">Crear App y Generar Documentación</button>
+          </div>
+        </form>
+      </div>
+
+      <div id="projects-list" class="projects-grid"></div>
+
+      <!-- VISOR DE DOCUMENTACIÓN GENERADA -->
+      <div id="docs-modal" class="card hidden">
+        <div class="card-header">
+          <h3 id="docs-modal-title">Documentación ASE 1.2 Generada</h3>
+          <button type="button" id="btn-close-docs" class="btn btn-ghost">Cerrar</button>
+        </div>
+        <div id="docs-tabs" class="doc-tabs"></div>
+        <div class="doc-toolbar">
+          <button type="button" id="btn-copy-doc" class="btn btn-secondary">Copiar contenido</button>
+          <button type="button" id="btn-download-doc" class="btn btn-primary">Descargar .md</button>
+        </div>
+        <pre id="doc-content" class="code-box"></pre>
+      </div>
+    </section>
+
+    <!-- TAB 2: AUDITORÍAS ASE 1.2 -->
+    <section id="tab-audits" class="tab-panel">
+      <div class="panel-header">
+        <div>
+          <h2>Auditoría de Cumplimiento ASE 1.2</h2>
+          <p class="muted">Evalúa los 10 criterios de la Sección 11 con evidencia verificable obligatoria y cálculo objetivo de veredicto.</p>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="row-2">
+          <label>
+            Proyecto a auditar *
+            <select id="audit-project-select"></select>
+          </label>
+          <div id="audit-project-summary" class="summary-pill"></div>
+        </div>
+
+        <form id="audit-form" class="audit-form">
+          <div class="row-2">
+            <label>
+              Auditor / Equipo *
+              <input type="text" name="auditor" required minlength="2" placeholder="Ej. Lead Técnico / QA" />
+            </label>
+            <label>
+              Alcance auditado *
+              <input type="text" name="scope" required minlength="3" placeholder="Ej. Release v1.0.0 — API y Frontend" />
+            </label>
+          </div>
+
+          <div id="audit-criteria-list" class="criteria-list"></div>
+
+          <details class="exception-box">
+            <summary>Registrar excepción formal (Sección 12 — opcional)</summary>
+            <div class="form-grid compact">
+              <label>Requisito no cumplido <input type="text" id="ex-req" placeholder="Ej. Cobertura E2E completa" /></label>
+              <label>Justificación <input type="text" id="ex-just" placeholder="Motivo técnico o de negocio" /></label>
+              <label>Riesgo e impacto <input type="text" id="ex-risk" placeholder="Medio — flujo secundario" /></label>
+              <label>Responsable de aceptación <input type="text" id="ex-owner" placeholder="Product Owner / Tech Lead" /></label>
+              <label>Medidas compensatorias <input type="text" id="ex-mit" placeholder="Pruebas de integración + monitoreo" /></label>
+              <label>Fecha de vencimiento <input type="date" id="ex-exp" /></label>
+            </div>
+          </details>
+
+          <div id="live-verdict-box" class="verdict-banner"></div>
+
+          <div class="form-actions">
+            <button type="submit" class="btn btn-primary">Guardar Auditoría</button>
+          </div>
+        </form>
+      </div>
+
+      <div class="card">
+        <h3>Historial de Auditorías del Proyecto</h3>
+        <div id="audit-history-list"></div>
+      </div>
+    </section>
+
+    <!-- TAB 3: REFERENCIA DEL ESTÁNDAR ASE 1.2 -->
+    <section id="tab-standard" class="tab-panel">
+      <div class="panel-header">
+        <div>
+          <h2>Estándar ASE 1.2 — Referencia Rápida</h2>
+          <p class="muted">Los 8 pilares técnicos, matriz de proporcionalidad por riesgo y reglas de autorización.</p>
+        </div>
+      </div>
+      <div id="standard-pillars" class="projects-grid"></div>
+      <div class="card">
+        <h3>Matriz de Proporcionalidad por Nivel de Riesgo</h3>
+        <div id="standard-matrix" class="matrix-grid"></div>
+      </div>
+    </section>
+  </main>
+
+  <script type="module" src="/app.js"></script>
+</body>
+</html>

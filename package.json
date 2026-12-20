@@ -1,0 +1,13 @@
+{
+  "name": "ase-studio",
+  "version": "1.0.0",
+  "description": "ASE 1.2 Studio — Creación de apps y auditorías bajo el estándar ASE 1.2",
+  "type": "module",
+  "scripts": {
+    "start": "node src/server.mjs",
+    "test": "node --test tests/*.test.mjs"
+  },
+  "engines": {
+    "node": ">=20.0.0"
+  }
+}
