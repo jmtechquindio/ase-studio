@@ -47,9 +47,17 @@
           <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"/><path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"/></svg>
           <span>Estándar ASE 1.2</span>
         </button>
+        <button type="button" class="tab-btn" data-tab="help">
+          <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><path d="M9.09 9a3 3 0 0 1 5.83 1c0 2-3 3-3 3"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg>
+          <span>Guía y Ayuda</span>
+        </button>
       </nav>
 
       <div class="sidebar-footer">
+        <button type="button" id="btn-start-tour" class="btn btn-secondary btn-sm tour-launch-btn">
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polygon points="5 3 19 12 5 21 5 3"/></svg>
+          Iniciar Tour Guiado
+        </button>
         <div class="std-mini-card">
           <span class="eyebrow">Gobernanza Activa</span>
           <p>8 Pilares · 10 Puertas · Evidencia verificable obligatoria.</p>
@@ -314,7 +322,89 @@
           <div id="standard-matrix" class="matrix-grid"></div>
         </div>
       </section>
+
+      <!-- TAB 4: GUÍA Y AYUDA -->
+      <section id="tab-help" class="tab-panel">
+        <header class="hero-header">
+          <div>
+            <span class="eyebrow">Centro de Ayuda ASE 1.2</span>
+            <h2>Cómo usar ASE Studio paso a paso</h2>
+            <p class="muted">Guía práctica para diseñar aplicaciones, generar prompts y documentación, y ejecutar auditorías con evidencia verificable.</p>
+          </div>
+          <button type="button" id="btn-start-tour-help" class="btn btn-primary btn-lg">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polygon points="5 3 19 12 5 21 5 3"/></svg>
+            Iniciar Tour Interactivo
+          </button>
+        </header>
+
+        <div class="projects-grid">
+          <article class="card help-step-card">
+            <span class="eyebrow">Paso 1 · Creación</span>
+            <h3>1. Define tu App y su Riesgo</h3>
+            <p class="muted">Abre <strong>Nueva App ASE 1.2</strong>, describe el problema y elige el nivel de riesgo (Bajo, Medio o Alto) con su justificación. El sistema calcula automáticamente qué documentos y pruebas exige el estándar.</p>
+            <button type="button" class="btn btn-secondary btn-sm" id="help-go-create">Ir a crear una App →</button>
+          </article>
+
+          <article class="card help-step-card">
+            <span class="eyebrow">Paso 2 · Entregables</span>
+            <h3>2. Usa la Documentación y el Prompt</h3>
+            <p class="muted">Al crear la app se generan 6 archivos Markdown, incluido <code>PROMPT_ASE_1.2.md</code>. Cópialo o descárgalo para dárselo a tu agente de IA antes de empezar a programar.</p>
+            <button type="button" class="btn btn-secondary btn-sm" id="help-go-projects">Ver mis Proyectos →</button>
+          </article>
+
+          <article class="card help-step-card">
+            <span class="eyebrow">Paso 3 · Verificación</span>
+            <h3>3. Audita con Evidencia Real</h3>
+            <p class="muted">En <strong>Auditorías QA</strong> evalúa los 10 criterios de la Sección 11. Cada criterio en <em>Cumple</em> u <em>Observación</em> exige evidencia verificable (ej. <code>14/14 tests OK</code>, <code>diff revisado</code>).</p>
+            <button type="button" class="btn btn-secondary btn-sm" id="help-go-audit">Ir a Auditorías QA →</button>
+          </article>
+        </div>
+
+        <div class="form-grid">
+          <div class="card">
+            <h3>Cómo se calcula el veredicto (Sección 11)</h3>
+            <ul class="help-list">
+              <li><span class="badge badge-aprobado">Aprobado</span> Todos los criterios aplicables están en <strong>Cumple</strong> y tienen evidencia verificable.</li>
+              <li><span class="badge badge-observaciones">Aprobado con observaciones</span> No hay fallos ni falta de evidencia, pero existen observaciones menores documentadas.</li>
+              <li><span class="badge badge-condicionado">Condicionado</span> Falta evidencia en algún criterio o hay incumplimientos no críticos.</li>
+              <li><span class="badge badge-rechazado">Rechazado</span> Falla algún criterio <strong>CRÍTICO</strong> (<em>Seguridad</em>, <em>Pruebas</em> o <em>Autorizaciones</em>).</li>
+            </ul>
+          </div>
+
+          <div class="card">
+            <h3>Preguntas frecuentes</h3>
+            <div class="faq-list">
+              <details class="exception-box" open>
+                <summary>¿Dónde se guardan mis proyectos y auditorías?</summary>
+                <p class="muted" style="margin-top:0.5rem">En GitHub Pages (<em>Modo Local</em>) todo se guarda en el <code>localStorage</code> de tu navegador. Si ejecutas el servidor Node.js localmente (<code>npm start</code>), se persiste en <code>data/store.json</code>.</p>
+              </details>
+              <details class="exception-box">
+                <summary>¿Qué cuenta como evidencia verificable?</summary>
+                <p class="muted" style="margin-top:0.5rem">Resultados reales de ejecución (ej. <code>npm test: 7/7 pass</code>), salidas de linter/build, capturas o revisión de <em>diff</em>. Una afirmación sin respaldo no es válida.</p>
+              </details>
+              <details class="exception-box">
+                <summary>¿Cuándo usar el registro de excepciones (Sección 12)?</summary>
+                <p class="muted" style="margin-top:0.5rem">Cuando un requisito no crítico no pueda cumplirse en la entrega actual y cuente con justificación, medidas compensatorias, responsable y fecha de vencimiento.</p>
+              </details>
+            </div>
+          </div>
+        </div>
+      </section>
     </main>
+  </div>
+
+  <!-- TOUR GUIADO INTERACTIVO -->
+  <div id="tour-popover" class="tour-popover hidden" role="dialog" aria-live="polite" aria-label="Tour guiado de ASE Studio">
+    <div class="tour-header">
+      <span class="eyebrow" id="tour-step-label">Paso 1 de 5</span>
+      <button type="button" id="tour-close" class="btn btn-ghost btn-sm">Cerrar</button>
+    </div>
+    <h4 id="tour-title">Bienvenido a ASE Studio</h4>
+    <p id="tour-desc" class="muted"></p>
+    <div class="tour-actions">
+      <button type="button" id="tour-prev" class="btn btn-secondary btn-sm">← Anterior</button>
+      <button type="button" id="tour-next" class="btn btn-primary btn-sm">Siguiente →</button>
+    </div>
   </div>
 
   <!-- MODAL OVERLAY PARA DOCUMENTACIÓN -->

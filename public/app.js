@@ -65,6 +65,18 @@ const els = {
   auditHistoryList: document.getElementById('audit-history-list'),
   standardPillars: document.getElementById('standard-pillars'),
   standardMatrix: document.getElementById('standard-matrix'),
+  btnStartTour: document.getElementById('btn-start-tour'),
+  btnStartTourHelp: document.getElementById('btn-start-tour-help'),
+  helpGoCreate: document.getElementById('help-go-create'),
+  helpGoProjects: document.getElementById('help-go-projects'),
+  helpGoAudit: document.getElementById('help-go-audit'),
+  tourPopover: document.getElementById('tour-popover'),
+  tourStepLabel: document.getElementById('tour-step-label'),
+  tourTitle: document.getElementById('tour-title'),
+  tourDesc: document.getElementById('tour-desc'),
+  tourPrev: document.getElementById('tour-prev'),
+  tourNext: document.getElementById('tour-next'),
+  tourClose: document.getElementById('tour-close'),
 };
 
 function escapeHtml(value) {
@@ -792,5 +804,93 @@ els.auditForm.addEventListener('submit', async (e) => {
     showAlert(err.message, 'error');
   }
 });
+
+// TOUR GUIADO INTERACTIVO
+const TOUR_STEPS = [
+  {
+    tab: 'projects',
+    target: '#kpi-strip',
+    title: '1. Resumen y Estado del Workspace',
+    desc: 'Aquí ves cuántas apps tienes registradas, cuántas han sido auditadas, cuáles son de riesgo alto y cuántas usan IA o servidores MCP.',
+  },
+  {
+    tab: 'projects',
+    target: '#btn-toggle-creator',
+    title: '2. Asistente de Creación ASE 1.2',
+    desc: 'Haz clic en "Nueva App ASE 1.2" para abrir el asistente de 3 pasos. Puedes usar "Cargar ejemplo" para probar rápidamente cómo funciona.',
+  },
+  {
+    tab: 'projects',
+    target: '#projects-list',
+    title: '3. Documentación y Prompts Automáticos',
+    desc: 'En cada tarjeta puedes abrir "Docs y Prompt" para copiar o descargar los 6 entregables Markdown generados según el nivel de riesgo.',
+  },
+  {
+    tab: 'audits',
+    target: '#live-verdict-box',
+    title: '4. Auditoría QA y Veredicto en Vivo',
+    desc: 'Evalúa los 10 criterios de la Sección 11 adjuntando evidencia verificable. El Gauge SVG calcula automáticamente el puntaje y el veredicto.',
+  },
+  {
+    tab: 'standard',
+    target: '#standard-matrix',
+    title: '5. Estándar y Proporcionalidad',
+    desc: 'Consulta en cualquier momento los 8 pilares técnicos y qué documentos o pruebas aplican según el riesgo Bajo, Medio o Alto.',
+  },
+];
+
+let tourIndex = -1;
+
+function clearTourHighlight() {
+  document.querySelectorAll('.tour-highlight').forEach((el) => el.classList.remove('tour-highlight'));
+}
+
+function renderTourStep(index) {
+  if (index < 0 || index >= TOUR_STEPS.length) {
+    closeTour();
+    return;
+  }
+  tourIndex = index;
+  const step = TOUR_STEPS[tourIndex];
+  switchTab(step.tab);
+  clearTourHighlight();
+
+  const targetEl = document.querySelector(step.target);
+  if (targetEl) {
+    targetEl.classList.add('tour-highlight');
+    targetEl.scrollIntoView({ behavior: 'smooth', block: 'center' });
+  }
+
+  els.tourStepLabel.textContent = `Paso ${tourIndex + 1} de ${TOUR_STEPS.length}`;
+  els.tourTitle.textContent = step.title;
+  els.tourDesc.textContent = step.desc;
+  els.tourPrev.disabled = tourIndex === 0;
+  els.tourNext.textContent = tourIndex === TOUR_STEPS.length - 1 ? 'Finalizar ✓' : 'Siguiente →';
+  els.tourPopover.classList.remove('hidden');
+}
+
+function closeTour() {
+  tourIndex = -1;
+  clearTourHighlight();
+  els.tourPopover.classList.add('hidden');
+}
+
+els.btnStartTour?.addEventListener('click', () => renderTourStep(0));
+els.btnStartTourHelp?.addEventListener('click', () => renderTourStep(0));
+els.tourPrev?.addEventListener('click', () => renderTourStep(tourIndex - 1));
+els.tourNext?.addEventListener('click', () => {
+  if (tourIndex >= TOUR_STEPS.length - 1) closeTour();
+  else renderTourStep(tourIndex + 1);
+});
+els.tourClose?.addEventListener('click', closeTour);
+
+els.helpGoCreate?.addEventListener('click', () => {
+  switchTab('projects');
+  els.creatorCard.classList.remove('hidden');
+  setWizardStep(1);
+  els.creatorCard.scrollIntoView({ behavior: 'smooth', block: 'start' });
+});
+els.helpGoProjects?.addEventListener('click', () => switchTab('projects'));
+els.helpGoAudit?.addEventListener('click', () => switchTab('audits'));
 
 init();
