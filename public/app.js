@@ -16,9 +16,12 @@ import {
 const LOCAL_STORAGE_KEY = 'ase_studio_projects_v1';
 
 const state = {
-  mode: 'server', // 'server' | 'static'
+  mode: 'server',
   standard: null,
   projects: [],
+  searchQuery: '',
+  riskFilter: 'all',
+  wizardStep: 1,
   activeDocs: null,
   activeDocName: null,
   selectedAuditProjectId: null,
@@ -26,18 +29,26 @@ const state = {
 
 const els = {
   alert: document.getElementById('global-alert'),
-  subtitle: document.querySelector('.subtitle'),
+  modeIndicator: document.getElementById('mode-indicator'),
+  navCountProjects: document.getElementById('nav-count-projects'),
+  navCountAudits: document.getElementById('nav-count-audits'),
   kpiStrip: document.getElementById('kpi-strip'),
   tabs: document.querySelectorAll('.tab-btn'),
   panels: document.querySelectorAll('.tab-panel'),
   creatorCard: document.getElementById('creator-card'),
   btnToggleCreator: document.getElementById('btn-toggle-creator'),
   btnCloseCreator: document.getElementById('btn-close-creator'),
+  btnFillTemplate: document.getElementById('btn-fill-template'),
   projectForm: document.getElementById('project-form'),
   selectAppType: document.getElementById('select-app-type'),
   selectDataClass: document.getElementById('select-data-class'),
   selectRiskLevel: document.getElementById('select-risk-level'),
+  riskCards: document.querySelectorAll('.risk-card'),
+  stepPills: document.querySelectorAll('.step-pill'),
+  wizardSteps: document.querySelectorAll('.wizard-step'),
   creatorProportionality: document.getElementById('creator-proportionality'),
+  projectSearch: document.getElementById('project-search'),
+  riskFilterPills: document.querySelectorAll('#risk-filter-pills .filter-pill'),
   projectsList: document.getElementById('projects-list'),
   docsModal: document.getElementById('docs-modal'),
   docsModalTitle: document.getElementById('docs-modal-title'),
@@ -93,7 +104,7 @@ function buildSeedProjects() {
       id: 'ase-demo-portal',
       createdAt: '2026-12-20T12:00:00.000Z',
       updatedAt: '2026-12-20T12:30:00.000Z',
-      name: 'Portal de Reservas Clínicas (Ejemplo)',
+      name: 'Portal de Reservas Clínicas',
       description: 'Sistema web para agendar citas médicas, gestionar horarios de especialistas y enviar recordatorios.',
       appType: 'Sistema Administrativo',
       riskLevel: 'alto',
@@ -143,22 +154,19 @@ async function detectMode() {
       const data = await res.json();
       if (data?.status === 'ok') {
         state.mode = 'server';
+        if (els.modeIndicator) els.modeIndicator.textContent = 'Servidor Node.js · Activo';
         return;
       }
     }
   } catch {
-    // Fallback a modo estático (GitHub Pages)
+    // Modo estático
   }
   state.mode = 'static';
-  if (els.subtitle) {
-    els.subtitle.textContent = 'Ingeniería de Software Asistida por IA · Modo estático (localStorage)';
-  }
+  if (els.modeIndicator) els.modeIndicator.textContent = 'GitHub Pages · Modo Local';
 }
 
 async function api(path, options = {}) {
-  if (state.mode === 'static') {
-    return handleStaticApi(path, options);
-  }
+  if (state.mode === 'static') return handleStaticApi(path, options);
   const url = path.startsWith('/') ? `.${path}` : path;
   const res = await fetch(url, {
     headers: { 'Content-Type': 'application/json', ...(options.headers || {}) },
@@ -199,23 +207,13 @@ function handleStaticApi(path, options = {}) {
 
   if (path === '/api/projects' && method === 'POST') {
     const validation = validateProjectInput(body);
-    if (!validation.valid) {
-      throw new Error(`Datos inválidos. ${validation.errors.join(' ')}`);
-    }
+    if (!validation.valid) throw new Error(`Datos inválidos. ${validation.errors.join(' ')}`);
     const projects = readLocalProjects();
     const now = new Date().toISOString();
-    const project = {
-      id: crypto.randomUUID(),
-      createdAt: now,
-      updatedAt: now,
-      ...validation.data,
-      audits: [],
-    };
+    const project = { id: crypto.randomUUID(), createdAt: now, updatedAt: now, ...validation.data, audits: [] };
     projects.unshift(project);
     writeLocalProjects(projects);
-    return {
-      project: { ...project, proportionality: getProportionalityProfile(project.riskLevel) },
-    };
+    return { project: { ...project, proportionality: getProportionalityProfile(project.riskLevel) } };
   }
 
   const deleteMatch = path.match(/^\/api\/projects\/([^/]+)$/);
@@ -243,14 +241,8 @@ function handleStaticApi(path, options = {}) {
     const project = projects.find((p) => p.id === id);
     if (!project) throw new Error('Proyecto no encontrado.');
     const validation = validateAuditInput(body);
-    if (!validation.valid) {
-      throw new Error(`Datos de auditoría inválidos. ${validation.errors.join(' ')}`);
-    }
-    const audit = {
-      id: crypto.randomUUID(),
-      createdAt: new Date().toISOString(),
-      ...validation.data,
-    };
+    if (!validation.valid) throw new Error(`Datos de auditoría inválidos. ${validation.errors.join(' ')}`);
+    const audit = { id: crypto.randomUUID(), createdAt: new Date().toISOString(), ...validation.data };
     project.audits.unshift(audit);
     project.updatedAt = audit.createdAt;
     writeLocalProjects(projects);
@@ -278,9 +270,22 @@ function verdictBadgeClass(verdict) {
   return 'badge-rechazado';
 }
 
+function verdictColor(verdict) {
+  if (verdict === 'Aprobado') return '#22c55e';
+  if (verdict === 'Aprobado con observaciones') return '#f59e0b';
+  if (verdict === 'Condicionado') return '#f97316';
+  return '#ef4444';
+}
+
 function switchTab(tabName) {
   els.tabs.forEach((btn) => btn.classList.toggle('active', btn.dataset.tab === tabName));
   els.panels.forEach((panel) => panel.classList.toggle('active', panel.id === `tab-${tabName}`));
+}
+
+function setWizardStep(step) {
+  state.wizardStep = step;
+  els.stepPills.forEach((p) => p.classList.toggle('active', Number(p.dataset.step) === step));
+  els.wizardSteps.forEach((s) => s.classList.toggle('active', Number(s.dataset.step) === step));
 }
 
 function renderProportionalityPreview() {
@@ -301,28 +306,55 @@ function renderProportionalityPreview() {
 }
 
 function renderKpiStrip() {
-  if (!els.kpiStrip) return;
   const total = state.projects.length;
   const audited = state.projects.filter((p) => p.audits && p.audits.length > 0).length;
+  const totalAudits = state.projects.reduce((acc, p) => acc + (p.audits?.length || 0), 0);
   const highRisk = state.projects.filter((p) => p.riskLevel === 'alto').length;
   const aiEnabled = state.projects.filter((p) => p.usesAI).length;
 
+  if (els.navCountProjects) els.navCountProjects.textContent = String(total);
+  if (els.navCountAudits) els.navCountAudits.textContent = String(totalAudits);
+  if (!els.kpiStrip) return;
+
   els.kpiStrip.innerHTML = `
-    <div class="kpi-card"><span class="kpi-label">Apps registradas</span><span class="kpi-value">${total}</span></div>
-    <div class="kpi-card"><span class="kpi-label">Apps auditadas</span><span class="kpi-value">${audited} / ${total}</span></div>
-    <div class="kpi-card"><span class="kpi-label">Riesgo alto</span><span class="kpi-value">${highRisk}</span></div>
-    <div class="kpi-card"><span class="kpi-label">Con IA / MCP</span><span class="kpi-value">${aiEnabled}</span></div>
+    <div class="kpi-card">
+      <div class="kpi-icon"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/></svg></div>
+      <div><span class="kpi-label">Apps registradas</span><span class="kpi-value">${total}</span></div>
+    </div>
+    <div class="kpi-card">
+      <div class="kpi-icon"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M9 11l3 3L22 4"/><path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11"/></svg></div>
+      <div><span class="kpi-label">Apps auditadas</span><span class="kpi-value">${audited} / ${total}</span></div>
+    </div>
+    <div class="kpi-card">
+      <div class="kpi-icon"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg></div>
+      <div><span class="kpi-label">Riesgo alto</span><span class="kpi-value">${highRisk}</span></div>
+    </div>
+    <div class="kpi-card">
+      <div class="kpi-icon"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 2v4m0 12v4M4.93 4.93l2.83 2.83m8.48 8.48l2.83 2.83M2 12h4m12 0h4"/></svg></div>
+      <div><span class="kpi-label">Con IA / MCP</span><span class="kpi-value">${aiEnabled}</span></div>
+    </div>
   `;
 }
 
 function renderProjects() {
   renderKpiStrip();
-  if (state.projects.length === 0) {
-    els.projectsList.innerHTML = '<div class="card"><p class="muted">No hay proyectos registrados. Crea tu primera aplicación con el botón "+ Nueva App ASE 1.2".</p></div>';
+  const q = state.searchQuery.toLowerCase();
+  const filtered = state.projects.filter((p) => {
+    const matchesRisk = state.riskFilter === 'all' || p.riskLevel === state.riskFilter;
+    const matchesQuery =
+      !q ||
+      p.name.toLowerCase().includes(q) ||
+      p.description.toLowerCase().includes(q) ||
+      p.stack.toLowerCase().includes(q);
+    return matchesRisk && matchesQuery;
+  });
+
+  if (filtered.length === 0) {
+    els.projectsList.innerHTML = '<div class="card"><p class="muted">No hay proyectos que coincidan con el filtro actual.</p></div>';
     return;
   }
 
-  els.projectsList.innerHTML = state.projects
+  els.projectsList.innerHTML = filtered
     .map((p) => {
       const latestAudit = p.audits?.[0];
       const auditBadge = latestAudit
@@ -349,9 +381,9 @@ function renderProjects() {
             <span>Datos: ${escapeHtml(p.dataClassification)}</span>
           </div>
           <div class="card-actions">
-            <button type="button" class="btn btn-secondary btn-view-docs" data-id="${escapeHtml(p.id)}">Docs y Prompt</button>
-            <button type="button" class="btn btn-primary btn-go-audit" data-id="${escapeHtml(p.id)}">Auditar</button>
-            <button type="button" class="btn btn-danger btn-delete-project" data-id="${escapeHtml(p.id)}">Eliminar</button>
+            <button type="button" class="btn btn-secondary btn-sm btn-view-docs" data-id="${escapeHtml(p.id)}">Docs y Prompt</button>
+            <button type="button" class="btn btn-primary btn-sm btn-go-audit" data-id="${escapeHtml(p.id)}">Auditar</button>
+            <button type="button" class="btn btn-danger btn-sm btn-delete-project" data-id="${escapeHtml(p.id)}">Eliminar</button>
           </div>
         </article>
       `;
@@ -400,7 +432,6 @@ async function openDocsViewer(projectId) {
 
     els.docContent.textContent = docs[state.activeDocName] || '';
     els.docsModal.classList.remove('hidden');
-    els.docsModal.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
   } catch (err) {
     showAlert(err.message, 'error');
   }
@@ -431,17 +462,17 @@ function renderAuditControls() {
   els.auditCriteriaList.innerHTML = state.standard.auditCriteria
     .map(
       (c) => `
-      <div class="criterion-row" data-criterion="${escapeHtml(c.id)}">
+      <div class="criterion-row" data-criterion="${escapeHtml(c.id)}" data-status="cumple">
         <div>
           <strong>${c.number}. ${escapeHtml(c.title)}</strong>
           <div class="muted"><small>Pilar: ${escapeHtml(c.pillar)}${c.critical ? ' · CRÍTICO' : ''}</small></div>
         </div>
-        <select class="crit-status" aria-label="Estado de ${escapeHtml(c.title)}">
-          <option value="cumple">Cumple</option>
-          <option value="observacion">Observación</option>
-          <option value="no_cumple">No cumple</option>
-          <option value="na">N/A</option>
-        </select>
+        <div class="segmented-pills" role="group" aria-label="Estado de ${escapeHtml(c.title)}">
+          <button type="button" class="seg-btn active" data-val="cumple">Cumple</button>
+          <button type="button" class="seg-btn" data-val="observacion">Obs.</button>
+          <button type="button" class="seg-btn" data-val="no_cumple">Falla</button>
+          <button type="button" class="seg-btn" data-val="na">N/A</button>
+        </div>
         <div>
           <input type="text" class="crit-evidence" placeholder="Evidencia verificable (ej. 14/14 tests OK, diff revisado)..." />
           <input type="text" class="crit-notes" placeholder="Notas opcionales" style="margin-top:0.4rem" />
@@ -451,9 +482,17 @@ function renderAuditControls() {
     )
     .join('');
 
-  els.auditCriteriaList.querySelectorAll('select, input').forEach((el) => {
+  els.auditCriteriaList.querySelectorAll('.seg-btn').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      const row = btn.closest('.criterion-row');
+      row.dataset.status = btn.dataset.val;
+      row.querySelectorAll('.seg-btn').forEach((b) => b.classList.toggle('active', b === btn));
+      updateLiveVerdict();
+    });
+  });
+
+  els.auditCriteriaList.querySelectorAll('input').forEach((el) => {
     el.addEventListener('input', updateLiveVerdict);
-    el.addEventListener('change', updateLiveVerdict);
   });
 
   updateLiveVerdict();
@@ -463,7 +502,7 @@ function renderAuditControls() {
 function collectAuditItems() {
   return Array.from(els.auditCriteriaList.querySelectorAll('.criterion-row')).map((row) => ({
     id: row.dataset.criterion,
-    status: row.querySelector('.crit-status').value,
+    status: row.dataset.status || 'cumple',
     evidence: row.querySelector('.crit-evidence').value.trim(),
     notes: row.querySelector('.crit-notes').value.trim(),
   }));
@@ -473,7 +512,7 @@ function updateLiveVerdict() {
   if (!state.standard) return;
   const rows = Array.from(els.auditCriteriaList.querySelectorAll('.criterion-row'));
   rows.forEach((row) => {
-    const status = row.querySelector('.crit-status').value;
+    const status = row.dataset.status || 'cumple';
     const ev = row.querySelector('.crit-evidence').value.trim();
     const needsEv = (status === 'cumple' || status === 'observacion') && ev.length < 3;
     row.classList.toggle('needs-evidence', needsEv);
@@ -481,13 +520,22 @@ function updateLiveVerdict() {
 
   const evaluation = evaluateAuditVerdict(collectAuditItems());
   const { verdict, score, summary } = evaluation;
+  const radius = 44;
+  const circumference = 2 * Math.PI * radius;
+  const offset = circumference - (score / 100) * circumference;
+  const stroke = verdictColor(verdict);
 
   els.liveVerdictBox.innerHTML = `
-    <div>
-      <strong>Veredicto en vivo:</strong>
-      <span class="badge ${verdictBadgeClass(verdict)}">${escapeHtml(verdict)} (${score}%)</span>
+    <div class="gauge-wrap">
+      <svg class="gauge-svg" viewBox="0 0 112 112">
+        <circle class="gauge-track" cx="56" cy="56" r="${radius}"></circle>
+        <circle class="gauge-progress" cx="56" cy="56" r="${radius}" stroke="${stroke}"
+          stroke-dasharray="${circumference}" stroke-dashoffset="${offset}"></circle>
+      </svg>
+      <div class="gauge-center">${score}%</div>
     </div>
-    <span class="muted">Cumple: ${summary.cumple} · Obs: ${summary.observacion} · No cumple: ${summary.no_cumple} · Sin evidencia: ${summary.missingEvidence}</span>
+    <span class="badge ${verdictBadgeClass(verdict)}">${escapeHtml(verdict)}</span>
+    <small class="muted">Cumple: ${summary.cumple} · Obs: ${summary.observacion} · Falla: ${summary.no_cumple} · Sin ev.: ${summary.missingEvidence}</small>
   `;
 }
 
@@ -515,7 +563,7 @@ function renderAuditProjectContext() {
           <strong>${escapeHtml(a.scope)}</strong>
           <div class="muted"><small>Auditor: ${escapeHtml(a.auditor)} · ${escapeHtml(new Date(a.createdAt).toLocaleString())}</small></div>
         </div>
-        <button type="button" class="btn btn-secondary btn-download-report" data-project="${escapeHtml(project.id)}" data-audit="${escapeHtml(a.id)}">
+        <button type="button" class="btn btn-secondary btn-sm btn-download-report" data-project="${escapeHtml(project.id)}" data-audit="${escapeHtml(a.id)}">
           Descargar Informe .md
         </button>
       </div>
@@ -552,7 +600,7 @@ function renderStandardReference() {
   els.standardMatrix.innerHTML = Object.entries(state.standard.proportionalityMatrix)
     .map(
       ([level, info]) => `
-      <div class="project-card">
+      <div class="project-card risk-${escapeHtml(level)}">
         <div class="badges"><span class="badge badge-${escapeHtml(level)}">${escapeHtml(info.label)}</span></div>
         <p class="muted">${escapeHtml(info.description)}</p>
         <small><strong>Docs:</strong> ${escapeHtml(info.requiredDocs.join(', '))}</small>
@@ -601,10 +649,68 @@ async function init() {
 }
 
 els.tabs.forEach((btn) => btn.addEventListener('click', () => switchTab(btn.dataset.tab)));
-els.btnToggleCreator.addEventListener('click', () => els.creatorCard.classList.toggle('hidden'));
+els.btnToggleCreator.addEventListener('click', () => {
+  els.creatorCard.classList.toggle('hidden');
+  setWizardStep(1);
+});
 els.btnCloseCreator.addEventListener('click', () => els.creatorCard.classList.add('hidden'));
-els.selectRiskLevel.addEventListener('change', renderProportionalityPreview);
+
+els.stepPills.forEach((pill) => pill.addEventListener('click', () => setWizardStep(Number(pill.dataset.step))));
+document.querySelectorAll('.btn-next-step').forEach((btn) =>
+  btn.addEventListener('click', () => setWizardStep(Number(btn.dataset.next))),
+);
+document.querySelectorAll('.btn-prev-step').forEach((btn) =>
+  btn.addEventListener('click', () => setWizardStep(Number(btn.dataset.prev))),
+);
+
+els.riskCards.forEach((card) => {
+  card.addEventListener('click', () => {
+    const risk = card.dataset.risk;
+    els.selectRiskLevel.value = risk;
+    els.riskCards.forEach((c) => c.classList.toggle('active', c === card));
+    renderProportionalityPreview();
+  });
+});
+
+els.btnFillTemplate.addEventListener('click', () => {
+  const f = els.projectForm;
+  f.elements.name.value = 'Asistente de Soporte IA';
+  f.elements.description.value = 'Agente web para clasificar tickets de soporte técnico y sugerir respuestas verificadas.';
+  f.elements.stack.value = 'Node.js, Workers, Vectorize';
+  f.elements.riskJustification.value = 'Procesa consultas internas de clientes y usa APIs de LLM.';
+  f.elements.usesAI.checked = true;
+  f.elements.users.value = 'Agentes de soporte\nSupervisores';
+  f.elements.requirements.value = 'Clasificación automática de tickets\nHistorial auditable de respuestas';
+  f.elements.businessRules.value = 'No inventar políticas ni responder sin fuente verificada';
+  f.elements.acceptanceCriteria.value = 'Evals >= 90% de precisión\nPruebas de integración en verde';
+  f.elements.entities.value = 'Ticket\nRespuestaSugerida\nEvaluacion';
+  f.elements.securityControls.value = 'Mitigación de prompt injection\nValidación de entradas y lockfile';
+  showAlert('Plantilla de ejemplo cargada en el asistente.');
+});
+
+els.projectSearch.addEventListener('input', (e) => {
+  state.searchQuery = e.target.value;
+  renderProjects();
+});
+
+els.riskFilterPills.forEach((pill) => {
+  pill.addEventListener('click', () => {
+    state.riskFilter = pill.dataset.filter;
+    els.riskFilterPills.forEach((p) => p.classList.toggle('active', p === pill));
+    renderProjects();
+  });
+});
+
 els.btnCloseDocs.addEventListener('click', () => els.docsModal.classList.add('hidden'));
+els.docsModal.addEventListener('click', (e) => {
+  if (e.target === els.docsModal) els.docsModal.classList.add('hidden');
+});
+document.addEventListener('keydown', (e) => {
+  if (e.key === 'Escape' && !els.docsModal.classList.contains('hidden')) {
+    els.docsModal.classList.add('hidden');
+  }
+});
+
 els.auditProjectSelect.addEventListener('change', renderAuditProjectContext);
 
 els.btnCopyDoc.addEventListener('click', async () => {

@@ -4,16 +4,20 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>ASE 1.2 Studio — Creación de Apps y Auditorías</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;600&display=swap" rel="stylesheet" />
   <link rel="stylesheet" href="./styles.css" />
 </head>
 <body>
   <div class="ambient-bg" aria-hidden="true"></div>
 
-  <header class="topbar">
-    <div class="topbar-inner">
+  <div class="app-shell">
+    <!-- SIDEBAR -->
+    <aside class="sidebar">
       <div class="brand">
         <div class="brand-badge" aria-hidden="true">
-          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+          <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
             <path d="M12 2L2 7l10 5 10-5-10-5z"/>
             <path d="M2 17l10 5 10-5"/>
             <path d="M2 12l10 5 10-5"/>
@@ -24,228 +28,313 @@
             <h1>ASE Studio</h1>
             <span class="version-pill">v1.2</span>
           </div>
-          <p class="subtitle">Ingeniería de Software Asistida por IA · Creación y Auditoría</p>
+          <p class="subtitle" id="mode-indicator">AI Software Engineering</p>
         </div>
       </div>
 
-      <nav class="tabs" aria-label="Navegación principal">
+      <nav class="side-nav" aria-label="Navegación principal">
         <button type="button" class="tab-btn active" data-tab="projects">
-          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/></svg>
-          Proyectos y Creación
+          <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/></svg>
+          <span>Proyectos y Apps</span>
+          <span class="nav-count" id="nav-count-projects">0</span>
         </button>
         <button type="button" class="tab-btn" data-tab="audits">
-          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M9 11l3 3L22 4"/><path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11"/></svg>
-          Auditorías
+          <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M9 11l3 3L22 4"/><path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11"/></svg>
+          <span>Auditorías QA</span>
+          <span class="nav-count" id="nav-count-audits">0</span>
         </button>
         <button type="button" class="tab-btn" data-tab="standard">
-          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"/><path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"/></svg>
-          Estándar ASE 1.2
+          <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"/><path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"/></svg>
+          <span>Estándar ASE 1.2</span>
         </button>
       </nav>
+
+      <div class="sidebar-footer">
+        <div class="std-mini-card">
+          <span class="eyebrow">Gobernanza Activa</span>
+          <p>8 Pilares · 10 Puertas · Evidencia verificable obligatoria.</p>
+        </div>
+      </div>
+    </aside>
+
+    <!-- MAIN WORKSPACE -->
+    <main class="main-content">
+      <div id="global-alert" class="alert hidden" role="status" aria-live="polite"></div>
+
+      <!-- TAB 1: PROYECTOS Y CREACIÓN -->
+      <section id="tab-projects" class="tab-panel active">
+        <header class="hero-header">
+          <div>
+            <span class="eyebrow">Workspace de Ingeniería</span>
+            <h2>Creación y Gobernanza de Apps</h2>
+            <p class="muted">Diseña aplicaciones bajo ASE 1.2, calcula proporcionalidad por riesgo y genera documentación técnica lista para usar.</p>
+          </div>
+          <button type="button" id="btn-toggle-creator" class="btn btn-primary btn-lg">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
+            Nueva App ASE 1.2
+          </button>
+        </header>
+
+        <div id="kpi-strip" class="kpi-strip" aria-label="Resumen de proyectos"></div>
+
+        <!-- WIZARD DE CREACIÓN (3 PASOS) -->
+        <div id="creator-card" class="card card-elevated wizard-card hidden">
+          <div class="card-header">
+            <div>
+              <span class="eyebrow">Asistente Guiado · Fases 1–5</span>
+              <h3>Nueva Aplicación bajo ASE 1.2</h3>
+            </div>
+            <div class="header-actions">
+              <button type="button" id="btn-fill-template" class="btn btn-secondary btn-sm">Cargar ejemplo</button>
+              <button type="button" id="btn-close-creator" class="btn btn-ghost btn-sm">Cerrar</button>
+            </div>
+          </div>
+
+          <div class="stepper" role="tablist" aria-label="Pasos del asistente">
+            <button type="button" class="step-pill active" data-step="1"><span>1</span> Diagnóstico y Riesgo</button>
+            <button type="button" class="step-pill" data-step="2"><span>2</span> Requisitos y Reglas</button>
+            <button type="button" class="step-pill" data-step="3"><span>3</span> Datos y Seguridad</button>
+          </div>
+
+          <form id="project-form">
+            <!-- PASO 1 -->
+            <div class="wizard-step active" data-step="1">
+              <div class="form-grid">
+                <div>
+                  <label>
+                    Nombre de la aplicación *
+                    <input type="text" name="name" required minlength="3" maxlength="100" placeholder="Ej. Plataforma de Telemedicina" />
+                  </label>
+                  <label>
+                    Descripción del problema y propósito *
+                    <textarea name="description" rows="3" required minlength="10" placeholder="Qué problema resuelve, usuarios y alcance..."></textarea>
+                  </label>
+                  <div class="row-2">
+                    <label>
+                      Tipo de aplicación *
+                      <select name="appType" id="select-app-type" required></select>
+                    </label>
+                    <label>
+                      Stack tecnológico
+                      <input type="text" name="stack" placeholder="Ej. Node.js, PostgreSQL, React" />
+                    </label>
+                  </div>
+                </div>
+
+                <div>
+                  <span class="field-label">Nivel de riesgo (Sección 7) *</span>
+                  <select name="riskLevel" id="select-risk-level" class="sr-only" aria-hidden="true">
+                    <option value="bajo">Bajo</option>
+                    <option value="medio" selected>Medio</option>
+                    <option value="alto">Alto</option>
+                  </select>
+                  <div class="risk-cards" id="risk-cards">
+                    <button type="button" class="risk-card" data-risk="bajo">
+                      <span class="badge badge-bajo">Bajo</span>
+                      <strong>Prototipo / Interno</strong>
+                      <small>Sin datos sensibles</small>
+                    </button>
+                    <button type="button" class="risk-card active" data-risk="medio">
+                      <span class="badge badge-medio">Medio</span>
+                      <strong>Usuarios / BD</strong>
+                      <small>Integraciones o negocio</small>
+                    </button>
+                    <button type="button" class="risk-card" data-risk="alto">
+                      <span class="badge badge-alto">Alto</span>
+                      <strong>Crítico / Sensible</strong>
+                      <small>Pagos, salud o PII</small>
+                    </button>
+                  </div>
+
+                  <label style="margin-top:0.85rem">
+                    Justificación del nivel de riesgo *
+                    <input type="text" name="riskJustification" required minlength="5" placeholder="Ej. Gestiona cuentas de usuario y base de datos" />
+                  </label>
+
+                  <div class="row-2">
+                    <label>
+                      Clasificación de datos
+                      <select name="dataClassification" id="select-data-class"></select>
+                    </label>
+                    <label class="checkbox-row" style="margin-top:1.35rem">
+                      <input type="checkbox" name="usesAI" />
+                      <span>Usa IA / LLM / MCP</span>
+                    </label>
+                  </div>
+                </div>
+              </div>
+
+              <div class="proportionality-preview" id="creator-proportionality"></div>
+              <div class="wizard-footer">
+                <span></span>
+                <button type="button" class="btn btn-primary btn-next-step" data-next="2">Siguiente: Requisitos →</button>
+              </div>
+            </div>
+
+            <!-- PASO 2 -->
+            <div class="wizard-step" data-step="2">
+              <div class="form-grid">
+                <label>
+                  Usuarios objetivo (uno por línea)
+                  <textarea name="users" rows="3" placeholder="Administradores&#10;Clientes finales"></textarea>
+                </label>
+                <label>
+                  Requisitos funcionales clave (uno por línea)
+                  <textarea name="requirements" rows="3" placeholder="Autenticación por rol&#10;Panel de métricas"></textarea>
+                </label>
+                <label>
+                  Reglas de negocio
+                  <textarea name="businessRules" rows="3" placeholder="No permitir stock negativo"></textarea>
+                </label>
+                <label>
+                  Criterios de aceptación verificables
+                  <textarea name="acceptanceCriteria" rows="3" placeholder="Pruebas unitarias e integración aprobadas"></textarea>
+                </label>
+              </div>
+              <div class="wizard-footer">
+                <button type="button" class="btn btn-secondary btn-prev-step" data-prev="1">← Anterior</button>
+                <button type="button" class="btn btn-primary btn-next-step" data-next="3">Siguiente: Datos y Seguridad →</button>
+              </div>
+            </div>
+
+            <!-- PASO 3 -->
+            <div class="wizard-step" data-step="3">
+              <div class="form-grid">
+                <label>
+                  Entidades del modelo de datos (una por línea)
+                  <textarea name="entities" rows="4" placeholder="Usuario&#10;Producto&#10;Pedido"></textarea>
+                </label>
+                <label>
+                  Controles de seguridad previstos
+                  <textarea name="securityControls" rows="4" placeholder="Validación estricta de entradas&#10;Lockfiles verificados&#10;Control de secretos"></textarea>
+                </label>
+              </div>
+              <div class="wizard-footer">
+                <button type="button" class="btn btn-secondary btn-prev-step" data-prev="2">← Anterior</button>
+                <button type="submit" class="btn btn-primary btn-lg">Crear App y Generar Documentación</button>
+              </div>
+            </div>
+          </form>
+        </div>
+
+        <!-- BARRA DE BÚSQUEDA Y FILTROS -->
+        <div class="toolbar-row">
+          <div class="search-box">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
+            <input type="search" id="project-search" placeholder="Buscar por nombre, stack o descripción..." aria-label="Buscar proyectos" />
+          </div>
+          <div class="filter-pills" id="risk-filter-pills" role="group" aria-label="Filtrar por riesgo">
+            <button type="button" class="filter-pill active" data-filter="all">Todos</button>
+            <button type="button" class="filter-pill" data-filter="bajo">Bajo</button>
+            <button type="button" class="filter-pill" data-filter="medio">Medio</button>
+            <button type="button" class="filter-pill" data-filter="alto">Alto</button>
+          </div>
+        </div>
+
+        <div id="projects-list" class="projects-grid"></div>
+      </section>
+
+      <!-- TAB 2: AUDITORÍAS ASE 1.2 -->
+      <section id="tab-audits" class="tab-panel">
+        <header class="hero-header">
+          <div>
+            <span class="eyebrow">Sección 11 · Evidencia Verificable</span>
+            <h2>Auditoría de Cumplimiento ASE 1.2</h2>
+            <p class="muted">Evalúa los 10 criterios obligatorios con evidencia comprobable y obtén el veredicto objetivo en tiempo real.</p>
+          </div>
+        </header>
+
+        <div class="card card-elevated">
+          <div class="audit-top-grid">
+            <div>
+              <div class="row-2">
+                <label>
+                  Proyecto a auditar *
+                  <select id="audit-project-select"></select>
+                </label>
+                <div id="audit-project-summary" class="summary-pill"></div>
+              </div>
+              <div class="row-2">
+                <label>
+                  Auditor / Equipo *
+                  <input type="text" name="auditor" form="audit-form" required minlength="2" placeholder="Ej. Lead Técnico / QA" />
+                </label>
+                <label>
+                  Alcance auditado *
+                  <input type="text" name="scope" form="audit-form" required minlength="3" placeholder="Ej. Release v1.0.0 — API y Frontend" />
+                </label>
+              </div>
+            </div>
+
+            <!-- SVG SCORE GAUGE -->
+            <div class="gauge-card" id="live-verdict-box"></div>
+          </div>
+
+          <form id="audit-form" class="audit-form">
+            <div id="audit-criteria-list" class="criteria-list"></div>
+
+            <details class="exception-box">
+              <summary>Registrar excepción formal (Sección 12 — opcional)</summary>
+              <div class="form-grid compact">
+                <label>Requisito no cumplido <input type="text" id="ex-req" placeholder="Ej. Cobertura E2E completa" /></label>
+                <label>Justificación <input type="text" id="ex-just" placeholder="Motivo técnico o de negocio" /></label>
+                <label>Riesgo e impacto <input type="text" id="ex-risk" placeholder="Medio — flujo secundario" /></label>
+                <label>Responsable de aceptación <input type="text" id="ex-owner" placeholder="Product Owner / Tech Lead" /></label>
+                <label>Medidas compensatorias <input type="text" id="ex-mit" placeholder="Pruebas de integración + monitoreo" /></label>
+                <label>Fecha de vencimiento <input type="date" id="ex-exp" /></label>
+              </div>
+            </details>
+
+            <div class="form-actions" style="margin-top:1rem">
+              <button type="submit" class="btn btn-primary btn-lg">Guardar Auditoría y Generar Informe</button>
+            </div>
+          </form>
+        </div>
+
+        <div class="card">
+          <h3>Historial de Auditorías del Proyecto</h3>
+          <div id="audit-history-list"></div>
+        </div>
+      </section>
+
+      <!-- TAB 3: ESTÁNDAR ASE 1.2 -->
+      <section id="tab-standard" class="tab-panel">
+        <header class="hero-header">
+          <div>
+            <span class="eyebrow">Marco Metodológico</span>
+            <h2>Estándar ASE 1.2 — Referencia Interactiva</h2>
+            <p class="muted">Los 8 pilares técnicos, matriz de proporcionalidad por nivel de riesgo y modelo de autorización equilibrado.</p>
+          </div>
+        </header>
+
+        <div id="standard-pillars" class="projects-grid"></div>
+
+        <div class="card">
+          <h3>Matriz de Proporcionalidad por Nivel de Riesgo</h3>
+          <div id="standard-matrix" class="matrix-grid"></div>
+        </div>
+      </section>
+    </main>
+  </div>
+
+  <!-- MODAL OVERLAY PARA DOCUMENTACIÓN -->
+  <div id="docs-modal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="docs-modal-title">
+    <div class="modal-dialog">
+      <div class="card-header">
+        <div>
+          <span class="eyebrow">Entregables automáticos ASE 1.2</span>
+          <h3 id="docs-modal-title">Documentación ASE 1.2</h3>
+        </div>
+        <button type="button" id="btn-close-docs" class="btn btn-ghost btn-sm">Cerrar (Esc)</button>
+      </div>
+      <div id="docs-tabs" class="doc-tabs"></div>
+      <div class="doc-toolbar">
+        <button type="button" id="btn-copy-doc" class="btn btn-secondary btn-sm">Copiar contenido</button>
+        <button type="button" id="btn-download-doc" class="btn btn-primary btn-sm">Descargar .md</button>
+      </div>
+      <pre id="doc-content" class="code-box"></pre>
     </div>
-  </header>
-
-  <main class="container">
-    <div id="global-alert" class="alert hidden" role="status" aria-live="polite"></div>
-
-    <!-- TAB 1: PROYECTOS Y CREACIÓN DE APPS -->
-    <section id="tab-projects" class="tab-panel active">
-      <div class="panel-header">
-        <div>
-          <h2>Proyectos bajo ASE 1.2</h2>
-          <p class="muted">Diseña aplicaciones con diagnóstico, clasificación de riesgo, reglas de negocio y documentación automática.</p>
-        </div>
-        <button type="button" id="btn-toggle-creator" class="btn btn-primary btn-lg">
-          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
-          Nueva App ASE 1.2
-        </button>
-      </div>
-
-      <div id="kpi-strip" class="kpi-strip" aria-label="Resumen de proyectos"></div>
-
-      <div id="creator-card" class="card card-elevated hidden">
-        <div class="card-header">
-          <div>
-            <span class="eyebrow">Fases 1–5 · Diagnóstico, Requisitos y Arquitectura</span>
-            <h3>Asistente de Creación de App</h3>
-          </div>
-          <button type="button" id="btn-close-creator" class="btn btn-ghost">Cerrar</button>
-        </div>
-
-        <form id="project-form" class="form-grid">
-          <div class="form-section">
-            <div class="section-title"><span class="step-num">1</span> Diagnóstico y Clasificación de Riesgo</div>
-            <label>
-              Nombre de la aplicación *
-              <input type="text" name="name" required minlength="3" maxlength="100" placeholder="Ej. Gestor de Inventario Cloud" />
-            </label>
-            <label>
-              Descripción del problema y propósito *
-              <textarea name="description" rows="3" required minlength="10" placeholder="Qué problema resuelve, para quién y alcance inicial..."></textarea>
-            </label>
-            <div class="row-2">
-              <label>
-                Tipo de aplicación *
-                <select name="appType" id="select-app-type" required></select>
-              </label>
-              <label>
-                Clasificación de datos
-                <select name="dataClassification" id="select-data-class"></select>
-              </label>
-            </div>
-            <div class="row-2">
-              <label>
-                Nivel de riesgo (Sección 7) *
-                <select name="riskLevel" id="select-risk-level" required>
-                  <option value="bajo">Bajo — Prototipo / herramienta interna</option>
-                  <option value="medio" selected>Medio — Usuarios, BD o integraciones</option>
-                  <option value="alto">Alto — Datos sensibles, pagos o crítico</option>
-                </select>
-              </label>
-              <label>
-                Stack tecnológico
-                <input type="text" name="stack" placeholder="Ej. Node.js, PostgreSQL, React" />
-              </label>
-            </div>
-            <label>
-              Justificación del nivel de riesgo *
-              <input type="text" name="riskJustification" required minlength="5" placeholder="Ej. Almacena datos de clientes y autenticación JWT" />
-            </label>
-            <label class="checkbox-row">
-              <input type="checkbox" name="usesAI" />
-              <span>Incluye agentes de IA, LLM o servidores MCP (activa controles de prompt injection y evals)</span>
-            </label>
-          </div>
-
-          <div class="form-section">
-            <div class="section-title"><span class="step-num">2</span> Requisitos, Datos y Seguridad <small class="muted">(una línea por ítem)</small></div>
-            <label>
-              Usuarios objetivo
-              <textarea name="users" rows="2" placeholder="Administradores&#10;Clientes"></textarea>
-            </label>
-            <label>
-              Requisitos funcionales clave
-              <textarea name="requirements" rows="3" placeholder="Autenticación por rol&#10;Panel de métricas"></textarea>
-            </label>
-            <label>
-              Reglas de negocio
-              <textarea name="businessRules" rows="2" placeholder="No permitir stock negativo"></textarea>
-            </label>
-            <label>
-              Criterios de aceptación verificables
-              <textarea name="acceptanceCriteria" rows="2" placeholder="Suite de pruebas unitarias e integración en verde"></textarea>
-            </label>
-            <label>
-              Entidades del modelo de datos
-              <textarea name="entities" rows="2" placeholder="Usuario&#10;Producto&#10;Movimiento"></textarea>
-            </label>
-            <label>
-              Controles de seguridad previstos
-              <textarea name="securityControls" rows="2" placeholder="Validación de entradas&#10;Lockfiles verificados"></textarea>
-            </label>
-          </div>
-
-          <div class="proportionality-preview" id="creator-proportionality"></div>
-
-          <div class="form-actions">
-            <button type="submit" class="btn btn-primary btn-lg">Crear App y Generar Documentación</button>
-          </div>
-        </form>
-      </div>
-
-      <div id="projects-list" class="projects-grid"></div>
-
-      <!-- VISOR DE DOCUMENTACIÓN GENERADA -->
-      <div id="docs-modal" class="card card-elevated hidden">
-        <div class="card-header">
-          <div>
-            <span class="eyebrow">Entregables automáticos ASE 1.2</span>
-            <h3 id="docs-modal-title">Documentación ASE 1.2 Generada</h3>
-          </div>
-          <button type="button" id="btn-close-docs" class="btn btn-ghost">Cerrar</button>
-        </div>
-        <div id="docs-tabs" class="doc-tabs"></div>
-        <div class="doc-toolbar">
-          <button type="button" id="btn-copy-doc" class="btn btn-secondary">Copiar contenido</button>
-          <button type="button" id="btn-download-doc" class="btn btn-primary">Descargar .md</button>
-        </div>
-        <pre id="doc-content" class="code-box"></pre>
-      </div>
-    </section>
-
-    <!-- TAB 2: AUDITORÍAS ASE 1.2 -->
-    <section id="tab-audits" class="tab-panel">
-      <div class="panel-header">
-        <div>
-          <h2>Auditoría de Cumplimiento ASE 1.2</h2>
-          <p class="muted">Evalúa los 10 criterios de la Sección 11 con evidencia verificable obligatoria y cálculo objetivo de veredicto.</p>
-        </div>
-      </div>
-
-      <div class="card card-elevated">
-        <div class="row-2">
-          <label>
-            Proyecto a auditar *
-            <select id="audit-project-select"></select>
-          </label>
-          <div id="audit-project-summary" class="summary-pill"></div>
-        </div>
-
-        <form id="audit-form" class="audit-form">
-          <div class="row-2">
-            <label>
-              Auditor / Equipo *
-              <input type="text" name="auditor" required minlength="2" placeholder="Ej. Lead Técnico / QA" />
-            </label>
-            <label>
-              Alcance auditado *
-              <input type="text" name="scope" required minlength="3" placeholder="Ej. Release v1.0.0 — API y Frontend" />
-            </label>
-          </div>
-
-          <div id="audit-criteria-list" class="criteria-list"></div>
-
-          <details class="exception-box">
-            <summary>Registrar excepción formal (Sección 12 — opcional)</summary>
-            <div class="form-grid compact">
-              <label>Requisito no cumplido <input type="text" id="ex-req" placeholder="Ej. Cobertura E2E completa" /></label>
-              <label>Justificación <input type="text" id="ex-just" placeholder="Motivo técnico o de negocio" /></label>
-              <label>Riesgo e impacto <input type="text" id="ex-risk" placeholder="Medio — flujo secundario" /></label>
-              <label>Responsable de aceptación <input type="text" id="ex-owner" placeholder="Product Owner / Tech Lead" /></label>
-              <label>Medidas compensatorias <input type="text" id="ex-mit" placeholder="Pruebas de integración + monitoreo" /></label>
-              <label>Fecha de vencimiento <input type="date" id="ex-exp" /></label>
-            </div>
-          </details>
-
-          <div id="live-verdict-box" class="verdict-banner"></div>
-
-          <div class="form-actions">
-            <button type="submit" class="btn btn-primary btn-lg">Guardar Auditoría</button>
-          </div>
-        </form>
-      </div>
-
-      <div class="card">
-        <h3>Historial de Auditorías del Proyecto</h3>
-        <div id="audit-history-list"></div>
-      </div>
-    </section>
-
-    <!-- TAB 3: REFERENCIA DEL ESTÁNDAR ASE 1.2 -->
-    <section id="tab-standard" class="tab-panel">
-      <div class="panel-header">
-        <div>
-          <h2>Estándar ASE 1.2 — Referencia Rápida</h2>
-          <p class="muted">Los 8 pilares técnicos, matriz de proporcionalidad por riesgo y reglas de autorización.</p>
-        </div>
-      </div>
-      <div id="standard-pillars" class="projects-grid"></div>
-      <div class="card">
-        <h3>Matriz de Proporcionalidad por Nivel de Riesgo</h3>
-        <div id="standard-matrix" class="matrix-grid"></div>
-      </div>
-    </section>
-  </main>
+  </div>
 
   <script type="module" src="./app.js"></script>
 </body>
