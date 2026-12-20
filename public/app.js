@@ -893,14 +893,21 @@ function renderVersionsList() {
 }
 
 /* MANUAL DEL AGENTE ASE-IA-MAN-01 */
-function renderAgentPanel() {
+function syncAgentFromProject() {
+  const prev = els.agentProjectSelect.value;
   els.agentProjectSelect.innerHTML = state.projects
     .map((p) => `<option value="${escapeHtml(p.id)}">${escapeHtml(p.name)}</option>`)
     .join('');
-  const project = state.projects.find((p) => p.id === els.agentProjectSelect.value) || state.projects[0] || null;
-  if (project?.agentConfig?.autonomyLevel) {
-    state.activeAutonomy = project.agentConfig.autonomyLevel;
+  if (prev && state.projects.some((p) => p.id === prev)) {
+    els.agentProjectSelect.value = prev;
   }
+  const project = state.projects.find((p) => p.id === els.agentProjectSelect.value) || state.projects[0] || null;
+  state.activeAutonomy = project?.agentConfig?.autonomyLevel || 2;
+  renderAgentPanel();
+}
+
+function renderAgentPanel() {
+  const project = state.projects.find((p) => p.id === els.agentProjectSelect.value) || state.projects[0] || null;
 
   els.autonomyCards.forEach((c) => c.classList.toggle('active', Number(c.dataset.autonomy) === state.activeAutonomy));
   const auto = AUTONOMY_LEVELS[state.activeAutonomy] || AUTONOMY_LEVELS[2];
@@ -1120,7 +1127,7 @@ async function refreshAll() {
   renderDashboard();
   renderProjects();
   renderStandardReader();
-  renderAgentPanel();
+  syncAgentFromProject();
   renderAuditControls();
 }
 
@@ -1261,7 +1268,11 @@ els.btnRunDiff.addEventListener('click', async () => {
 });
 
 /* AGENTE IA */
-els.agentProjectSelect.addEventListener('change', renderAgentPanel);
+els.agentProjectSelect.addEventListener('change', () => {
+  const project = state.projects.find((p) => p.id === els.agentProjectSelect.value);
+  state.activeAutonomy = project?.agentConfig?.autonomyLevel || 2;
+  renderAgentPanel();
+});
 els.autonomyCards.forEach((c) => c.addEventListener('click', () => {
   state.activeAutonomy = Number(c.dataset.autonomy);
   renderAgentPanel();
