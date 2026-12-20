@@ -7,19 +7,42 @@
   <link rel="stylesheet" href="./styles.css" />
 </head>
 <body>
+  <div class="ambient-bg" aria-hidden="true"></div>
+
   <header class="topbar">
-    <div class="brand">
-      <div class="brand-badge">ASE 1.2</div>
-      <div>
-        <h1>ASE Studio</h1>
-        <p class="subtitle">Ingeniería de Software Asistida por IA · Creación y Auditoría</p>
+    <div class="topbar-inner">
+      <div class="brand">
+        <div class="brand-badge" aria-hidden="true">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M12 2L2 7l10 5 10-5-10-5z"/>
+            <path d="M2 17l10 5 10-5"/>
+            <path d="M2 12l10 5 10-5"/>
+          </svg>
+        </div>
+        <div>
+          <div class="brand-title-row">
+            <h1>ASE Studio</h1>
+            <span class="version-pill">v1.2</span>
+          </div>
+          <p class="subtitle">Ingeniería de Software Asistida por IA · Creación y Auditoría</p>
+        </div>
       </div>
+
+      <nav class="tabs" aria-label="Navegación principal">
+        <button type="button" class="tab-btn active" data-tab="projects">
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/></svg>
+          Proyectos y Creación
+        </button>
+        <button type="button" class="tab-btn" data-tab="audits">
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M9 11l3 3L22 4"/><path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11"/></svg>
+          Auditorías
+        </button>
+        <button type="button" class="tab-btn" data-tab="standard">
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"/><path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"/></svg>
+          Estándar ASE 1.2
+        </button>
+      </nav>
     </div>
-    <nav class="tabs" aria-label="Navegación principal">
-      <button type="button" class="tab-btn active" data-tab="projects">Proyectos y Creación</button>
-      <button type="button" class="tab-btn" data-tab="audits">Auditorías</button>
-      <button type="button" class="tab-btn" data-tab="standard">Estándar ASE 1.2</button>
-    </nav>
   </header>
 
   <main class="container">
@@ -30,20 +53,28 @@
       <div class="panel-header">
         <div>
           <h2>Proyectos bajo ASE 1.2</h2>
-          <p class="muted">Diseña una nueva aplicación con diagnóstico, requisitos, riesgo y documentación automática.</p>
+          <p class="muted">Diseña aplicaciones con diagnóstico, clasificación de riesgo, reglas de negocio y documentación automática.</p>
         </div>
-        <button type="button" id="btn-toggle-creator" class="btn btn-primary">+ Nueva App ASE 1.2</button>
+        <button type="button" id="btn-toggle-creator" class="btn btn-primary btn-lg">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
+          Nueva App ASE 1.2
+        </button>
       </div>
 
-      <div id="creator-card" class="card hidden">
+      <div id="kpi-strip" class="kpi-strip" aria-label="Resumen de proyectos"></div>
+
+      <div id="creator-card" class="card card-elevated hidden">
         <div class="card-header">
-          <h3>Asistente de Creación de App (Fases 1–5)</h3>
+          <div>
+            <span class="eyebrow">Fases 1–5 · Diagnóstico, Requisitos y Arquitectura</span>
+            <h3>Asistente de Creación de App</h3>
+          </div>
           <button type="button" id="btn-close-creator" class="btn btn-ghost">Cerrar</button>
         </div>
 
         <form id="project-form" class="form-grid">
           <div class="form-section">
-            <h4>1. Diagnóstico y Clasificación de Riesgo</h4>
+            <div class="section-title"><span class="step-num">1</span> Diagnóstico y Clasificación de Riesgo</div>
             <label>
               Nombre de la aplicación *
               <input type="text" name="name" required minlength="3" maxlength="100" placeholder="Ej. Gestor de Inventario Cloud" />
@@ -87,7 +118,7 @@
           </div>
 
           <div class="form-section">
-            <h4>2. Requisitos, Datos y Seguridad (una línea por ítem)</h4>
+            <div class="section-title"><span class="step-num">2</span> Requisitos, Datos y Seguridad <small class="muted">(una línea por ítem)</small></div>
             <label>
               Usuarios objetivo
               <textarea name="users" rows="2" placeholder="Administradores&#10;Clientes"></textarea>
@@ -117,7 +148,7 @@
           <div class="proportionality-preview" id="creator-proportionality"></div>
 
           <div class="form-actions">
-            <button type="submit" class="btn btn-primary">Crear App y Generar Documentación</button>
+            <button type="submit" class="btn btn-primary btn-lg">Crear App y Generar Documentación</button>
           </div>
         </form>
       </div>
@@ -125,9 +156,12 @@
       <div id="projects-list" class="projects-grid"></div>
 
       <!-- VISOR DE DOCUMENTACIÓN GENERADA -->
-      <div id="docs-modal" class="card hidden">
+      <div id="docs-modal" class="card card-elevated hidden">
         <div class="card-header">
-          <h3 id="docs-modal-title">Documentación ASE 1.2 Generada</h3>
+          <div>
+            <span class="eyebrow">Entregables automáticos ASE 1.2</span>
+            <h3 id="docs-modal-title">Documentación ASE 1.2 Generada</h3>
+          </div>
           <button type="button" id="btn-close-docs" class="btn btn-ghost">Cerrar</button>
         </div>
         <div id="docs-tabs" class="doc-tabs"></div>
@@ -148,7 +182,7 @@
         </div>
       </div>
 
-      <div class="card">
+      <div class="card card-elevated">
         <div class="row-2">
           <label>
             Proyecto a auditar *
@@ -186,7 +220,7 @@
           <div id="live-verdict-box" class="verdict-banner"></div>
 
           <div class="form-actions">
-            <button type="submit" class="btn btn-primary">Guardar Auditoría</button>
+            <button type="submit" class="btn btn-primary btn-lg">Guardar Auditoría</button>
           </div>
         </form>
       </div>

@@ -27,6 +27,7 @@ const state = {
 const els = {
   alert: document.getElementById('global-alert'),
   subtitle: document.querySelector('.subtitle'),
+  kpiStrip: document.getElementById('kpi-strip'),
   tabs: document.querySelectorAll('.tab-btn'),
   panels: document.querySelectorAll('.tab-panel'),
   creatorCard: document.getElementById('creator-card'),
@@ -289,14 +290,33 @@ function renderProportionalityPreview() {
   if (!profile) return;
 
   els.creatorProportionality.innerHTML = `
-    <strong>Proporcionalidad automática (${escapeHtml(profile.label)}):</strong>
-    ${escapeHtml(profile.description)}<br/>
-    <strong>Documentos obligatorios:</strong> ${escapeHtml(profile.requiredDocs.join(', '))}<br/>
-    <strong>Pruebas mínimas:</strong> ${escapeHtml(profile.testing)}
+    <strong>Proporcionalidad automática · ${escapeHtml(profile.label)}</strong>
+    <span class="muted"> — ${escapeHtml(profile.description)}</span>
+    <div class="prop-grid">
+      <div class="prop-box"><span class="eyebrow">Documentos obligatorios</span>${escapeHtml(profile.requiredDocs.join(', '))}</div>
+      <div class="prop-box"><span class="eyebrow">Pruebas mínimas</span>${escapeHtml(profile.testing)}</div>
+      <div class="prop-box"><span class="eyebrow">Revisión y operación</span>${escapeHtml(profile.review)}</div>
+    </div>
+  `;
+}
+
+function renderKpiStrip() {
+  if (!els.kpiStrip) return;
+  const total = state.projects.length;
+  const audited = state.projects.filter((p) => p.audits && p.audits.length > 0).length;
+  const highRisk = state.projects.filter((p) => p.riskLevel === 'alto').length;
+  const aiEnabled = state.projects.filter((p) => p.usesAI).length;
+
+  els.kpiStrip.innerHTML = `
+    <div class="kpi-card"><span class="kpi-label">Apps registradas</span><span class="kpi-value">${total}</span></div>
+    <div class="kpi-card"><span class="kpi-label">Apps auditadas</span><span class="kpi-value">${audited} / ${total}</span></div>
+    <div class="kpi-card"><span class="kpi-label">Riesgo alto</span><span class="kpi-value">${highRisk}</span></div>
+    <div class="kpi-card"><span class="kpi-label">Con IA / MCP</span><span class="kpi-value">${aiEnabled}</span></div>
   `;
 }
 
 function renderProjects() {
+  renderKpiStrip();
   if (state.projects.length === 0) {
     els.projectsList.innerHTML = '<div class="card"><p class="muted">No hay proyectos registrados. Crea tu primera aplicación con el botón "+ Nueva App ASE 1.2".</p></div>';
     return;
@@ -308,9 +328,12 @@ function renderProjects() {
       const auditBadge = latestAudit
         ? `<span class="badge ${verdictBadgeClass(latestAudit.verdict)}">${escapeHtml(latestAudit.verdict)} (${latestAudit.score}%)</span>`
         : '<span class="badge">Sin auditar</span>';
+      const scoreBar = latestAudit
+        ? `<div class="score-bar-wrap" title="Cumplimiento: ${latestAudit.score}%"><div class="score-bar-fill" style="width:${latestAudit.score}%"></div></div>`
+        : '';
 
       return `
-        <article class="project-card" data-id="${escapeHtml(p.id)}">
+        <article class="project-card risk-${escapeHtml(p.riskLevel)}" data-id="${escapeHtml(p.id)}">
           <div class="badges">
             <span class="badge badge-${escapeHtml(p.riskLevel)}">Riesgo ${escapeHtml(p.riskLevel.toUpperCase())}</span>
             <span class="badge">${escapeHtml(p.appType)}</span>
@@ -319,9 +342,14 @@ function renderProjects() {
           </div>
           <h3>${escapeHtml(p.name)}</h3>
           <p class="muted">${escapeHtml(p.description)}</p>
-          <small class="muted">Stack: ${escapeHtml(p.stack)} · Datos: ${escapeHtml(p.dataClassification)}</small>
+          ${scoreBar}
+          <div class="project-meta">
+            <span>Stack: ${escapeHtml(p.stack)}</span>
+            <span>·</span>
+            <span>Datos: ${escapeHtml(p.dataClassification)}</span>
+          </div>
           <div class="card-actions">
-            <button type="button" class="btn btn-secondary btn-view-docs" data-id="${escapeHtml(p.id)}">Ver Docs y Prompt</button>
+            <button type="button" class="btn btn-secondary btn-view-docs" data-id="${escapeHtml(p.id)}">Docs y Prompt</button>
             <button type="button" class="btn btn-primary btn-go-audit" data-id="${escapeHtml(p.id)}">Auditar</button>
             <button type="button" class="btn btn-danger btn-delete-project" data-id="${escapeHtml(p.id)}">Eliminar</button>
           </div>
@@ -443,13 +471,23 @@ function collectAuditItems() {
 
 function updateLiveVerdict() {
   if (!state.standard) return;
+  const rows = Array.from(els.auditCriteriaList.querySelectorAll('.criterion-row'));
+  rows.forEach((row) => {
+    const status = row.querySelector('.crit-status').value;
+    const ev = row.querySelector('.crit-evidence').value.trim();
+    const needsEv = (status === 'cumple' || status === 'observacion') && ev.length < 3;
+    row.classList.toggle('needs-evidence', needsEv);
+  });
+
   const evaluation = evaluateAuditVerdict(collectAuditItems());
   const { verdict, score, summary } = evaluation;
 
   els.liveVerdictBox.innerHTML = `
-    <strong>Vista previa del veredicto:</strong>
-    <span class="badge ${verdictBadgeClass(verdict)}">${escapeHtml(verdict)} (${score}%)</span>
-    <span class="muted"> · Cumple: ${summary.cumple} · Obs: ${summary.observacion} · No cumple: ${summary.no_cumple} · Sin evidencia: ${summary.missingEvidence}</span>
+    <div>
+      <strong>Veredicto en vivo:</strong>
+      <span class="badge ${verdictBadgeClass(verdict)}">${escapeHtml(verdict)} (${score}%)</span>
+    </div>
+    <span class="muted">Cumple: ${summary.cumple} · Obs: ${summary.observacion} · No cumple: ${summary.no_cumple} · Sin evidencia: ${summary.missingEvidence}</span>
   `;
 }
 
