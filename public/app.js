@@ -136,6 +136,10 @@ const els = {
   versionModal: document.getElementById('version-modal'),
   btnCloseVersionModal: document.getElementById('btn-close-version-modal'),
   newVersionForm: document.getElementById('new-version-form'),
+  editDraftModal: document.getElementById('edit-draft-modal'),
+  editDraftSections: document.getElementById('edit-draft-sections'),
+  btnCloseEditDraft: document.getElementById('btn-close-edit-draft'),
+  btnSaveDraftSections: document.getElementById('btn-save-draft-sections'),
   // Help & Tour
   btnStartTour: document.getElementById('btn-start-tour'),
   btnStartTourHelp: document.getElementById('btn-start-tour-help'),
@@ -410,6 +414,20 @@ function handleStaticApi(path, options = {}) {
       to: { versionNumber: toVer?.versionNumber || '?' },
       changes: computeSectionDiff(fromVer?.sections || [], toVer?.sections || []),
     };
+  }
+
+  const verEditMatch = path.match(/^\/api\/standard-versions\/([^/]+)$/);
+  if (verEditMatch && method === 'PUT') {
+    checkPerm('standards:create_version');
+    const ver = db.standardVersions.find((v) => v.id === decodeURIComponent(verEditMatch[1]));
+    if (!ver) throw new Error('Versión no encontrada.');
+    if (ver.approvalStatus === 'Aprobado' || ver.approvalStatus === 'Obsoleto') {
+      throw new Error('Documento aprobado/obsoleto es inmutable.');
+    }
+    ver.sections = body.sections;
+    db.changeHistory.unshift({ id: crypto.randomUUID(), timestamp: new Date().toISOString(), actor: actor.name, detail: `Contenido de borrador v${ver.versionNumber} editado` });
+    writeLocalDb(db);
+    return { version: ver };
   }
 
   if (path === '/api/projects' && method === 'GET') {
@@ -841,6 +859,7 @@ function renderVersionsList() {
           <div class="muted"><small>Autor: ${escapeHtml(v.author)} · Motivo: ${escapeHtml(v.reason)}</small></div>
         </div>
         <div class="header-actions">
+          ${v.approvalStatus === 'Borrador' || v.approvalStatus === 'En revisión' ? `<button type="button" class="btn btn-secondary btn-sm btn-edit-draft" data-id="${escapeHtml(v.id)}">Editar Borrador</button>` : ''}
           ${v.approvalStatus === 'Borrador' ? `<button type="button" class="btn btn-secondary btn-sm btn-ver-status" data-id="${escapeHtml(v.id)}" data-status="En revisión">Enviar a Revisión</button>` : ''}
           ${v.approvalStatus !== 'Aprobado' && v.approvalStatus !== 'Obsoleto' ? `<button type="button" class="btn btn-primary btn-sm btn-ver-status" data-id="${escapeHtml(v.id)}" data-status="Aprobado">Aprobar</button>` : ''}
         </div>
@@ -848,6 +867,10 @@ function renderVersionsList() {
     `,
     )
     .join('');
+
+  els.versionsHistoryList.querySelectorAll('.btn-edit-draft').forEach((btn) => {
+    btn.addEventListener('click', () => openEditDraftModal(std, btn.dataset.id));
+  });
 
   els.versionsHistoryList.querySelectorAll('.btn-ver-status').forEach((btn) => {
     btn.addEventListener('click', async () => {
@@ -1372,5 +1395,45 @@ els.tourClose?.addEventListener('click', () => { document.querySelectorAll('.tou
 els.helpGoCreate?.addEventListener('click', () => { switchTab('projects'); els.creatorCard.classList.remove('hidden'); });
 els.helpGoAgent?.addEventListener('click', () => switchTab('agent'));
 els.helpGoAudit?.addEventListener('click', () => switchTab('audits'));
+
+let editingVersionRef = null;
+function openEditDraftModal(std, versionId) {
+  const ver = std.versions.find((v) => v.id === versionId);
+  if (!ver) return;
+  editingVersionRef = ver;
+  els.editDraftSections.innerHTML = (ver.sections || [])
+    .map(
+      (s, idx) => `
+      <div class="std-section-card" data-idx="${idx}">
+        <label>${escapeHtml(s.chapter)}
+          <textarea class="draft-sec-text" rows="2">${escapeHtml(s.content)}</textarea>
+        </label>
+      </div>
+    `,
+    )
+    .join('');
+  els.editDraftModal.classList.remove('hidden');
+}
+
+els.btnCloseEditDraft?.addEventListener('click', () => els.editDraftModal.classList.add('hidden'));
+els.btnSaveDraftSections?.addEventListener('click', async () => {
+  if (!editingVersionRef) return;
+  const textareas = els.editDraftSections.querySelectorAll('.draft-sec-text');
+  const updatedSections = (editingVersionRef.sections || []).map((s, idx) => ({
+    ...s,
+    content: textareas[idx]?.value ?? s.content,
+  }));
+  try {
+    await api(`/api/standard-versions/${encodeURIComponent(editingVersionRef.id)}`, {
+      method: 'PUT',
+      body: JSON.stringify({ sections: updatedSections }),
+    });
+    els.editDraftModal.classList.add('hidden');
+    showAlert('Borrador actualizado.');
+    await refreshAll();
+  } catch (err) {
+    showAlert(err.message, 'error');
+  }
+});
 
 init();

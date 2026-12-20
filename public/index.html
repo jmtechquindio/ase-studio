@@ -674,6 +674,23 @@
     </div>
   </div>
 
+  <!-- MODAL EDITAR SECCIONES DE BORRADOR -->
+  <div id="edit-draft-modal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="edit-draft-title">
+    <div class="modal-dialog">
+      <div class="card-header">
+        <div>
+          <span class="eyebrow">Edición de Borrador Normativo</span>
+          <h3 id="edit-draft-title">Editar Secciones del Borrador</h3>
+        </div>
+        <button type="button" id="btn-close-edit-draft" class="btn btn-ghost btn-sm">Cerrar</button>
+      </div>
+      <div id="edit-draft-sections" style="overflow:auto;max-height:58vh;display:flex;flex-direction:column;gap:0.75rem"></div>
+      <div class="form-actions" style="margin-top:1rem">
+        <button type="button" id="btn-save-draft-sections" class="btn btn-primary">Guardar Cambios en Borrador</button>
+      </div>
+    </div>
+  </div>
+
   <!-- TOUR GUIADO INTERACTIVO -->
   <div id="tour-popover" class="tour-popover hidden" role="dialog" aria-live="polite" aria-label="Tour guiado de ASE Studio">
     <div class="tour-header">
