@@ -1,4 +1,22 @@
+import {
+  APP_TYPES,
+  AUDIT_CRITERIA,
+  DATA_CLASSIFICATIONS,
+  PILLARS,
+  PROPORTIONALITY_MATRIX,
+  RISK_LEVELS,
+  evaluateAuditVerdict,
+  generateAuditReportMarkdown,
+  generateProjectDocs,
+  getProportionalityProfile,
+  validateAuditInput,
+  validateProjectInput,
+} from './ase-domain.mjs';
+
+const LOCAL_STORAGE_KEY = 'ase_studio_projects_v1';
+
 const state = {
+  mode: 'server', // 'server' | 'static'
   standard: null,
   projects: [],
   activeDocs: null,
@@ -8,6 +26,7 @@ const state = {
 
 const els = {
   alert: document.getElementById('global-alert'),
+  subtitle: document.querySelector('.subtitle'),
   tabs: document.querySelectorAll('.tab-btn'),
   panels: document.querySelectorAll('.tab-panel'),
   creatorCard: document.getElementById('creator-card'),
@@ -53,7 +72,93 @@ function showAlert(message, type = 'success') {
   }, 4500);
 }
 
-async function api(url, options = {}) {
+function buildSeedProjects() {
+  const sampleItems = [
+    { id: 'req', status: 'cumple', evidence: 'REQUIREMENTS.md aprobado con 6 criterios verificables', notes: '' },
+    { id: 'arch', status: 'cumple', evidence: 'ARCHITECTURE.md simple sin microservicios innecesarios', notes: '' },
+    { id: 'code', status: 'cumple', evidence: 'Revisión modular y funciones cortas en src/', notes: '' },
+    { id: 'eff', status: 'cumple', evidence: 'Consultas indexadas y caché en memoria validada', notes: '' },
+    { id: 'sec', status: 'observacion', evidence: 'Sin críticos; falta rotación automática de tokens', notes: 'Planificar para v1.1' },
+    { id: 'qa', status: 'cumple', evidence: 'Pruebas unitarias y de integración aprobadas', notes: '' },
+    { id: 'ux', status: 'cumple', evidence: 'Estados de carga/error/vacío y contraste WCAG AA', notes: '' },
+    { id: 'docs', status: 'cumple', evidence: 'PROJECT_CONTEXT.md y CHANGELOG.md al día', notes: '' },
+    { id: 'ops', status: 'cumple', evidence: 'Procedimiento de rollback documentado', notes: '' },
+    { id: 'auth', status: 'cumple', evidence: 'Despliegue autorizado explícitamente', notes: '' },
+  ];
+  const evaluation = evaluateAuditVerdict(sampleItems);
+
+  return [
+    {
+      id: 'ase-demo-portal',
+      createdAt: '2026-12-20T12:00:00.000Z',
+      updatedAt: '2026-12-20T12:30:00.000Z',
+      name: 'Portal de Reservas Clínicas (Ejemplo)',
+      description: 'Sistema web para agendar citas médicas, gestionar horarios de especialistas y enviar recordatorios.',
+      appType: 'Sistema Administrativo',
+      riskLevel: 'alto',
+      riskJustification: 'Maneja datos personales de salud y autenticación de pacientes.',
+      stack: 'Node.js, PostgreSQL, HTML/CSS/JS',
+      dataClassification: 'Restringido',
+      users: ['Pacientes', 'Médicos', 'Administradores de clínica'],
+      requirements: ['Registro e inicio de sesión seguro', 'Agenda de citas por especialidad', 'Cancelación con 24h de anticipación'],
+      businessRules: ['Un médico no puede tener dos citas simultáneas', 'Los datos clínicos se cifran en tránsito y reposo'],
+      acceptanceCriteria: ['El paciente recibe confirmación verificable al agendar', 'Bloqueo de doble reserva en pruebas de concurrencia'],
+      entities: ['Paciente', 'Médico', 'Cita', 'RegistroAuditoria'],
+      securityControls: ['Validación estricta de entradas', 'Control de acceso por rol (RBAC)', 'Lockfile verificado'],
+      usesAI: false,
+      audits: [
+        {
+          id: 'audit-demo-1',
+          createdAt: '2026-12-20T12:30:00.000Z',
+          auditor: 'Equipo QA / Arquitectura',
+          scope: 'Release v1.0.0 — Módulo de citas',
+          items: sampleItems,
+          exceptions: [],
+          ...evaluation,
+        },
+      ],
+    },
+  ];
+}
+
+function readLocalProjects() {
+  const raw = localStorage.getItem(LOCAL_STORAGE_KEY);
+  if (!raw) {
+    const seed = buildSeedProjects();
+    localStorage.setItem(LOCAL_STORAGE_KEY, JSON.stringify(seed));
+    return seed;
+  }
+  return JSON.parse(raw);
+}
+
+function writeLocalProjects(projects) {
+  localStorage.setItem(LOCAL_STORAGE_KEY, JSON.stringify(projects));
+}
+
+async function detectMode() {
+  try {
+    const res = await fetch('./api/health');
+    if (res.ok) {
+      const data = await res.json();
+      if (data?.status === 'ok') {
+        state.mode = 'server';
+        return;
+      }
+    }
+  } catch {
+    // Fallback a modo estático (GitHub Pages)
+  }
+  state.mode = 'static';
+  if (els.subtitle) {
+    els.subtitle.textContent = 'Ingeniería de Software Asistida por IA · Modo estático (localStorage)';
+  }
+}
+
+async function api(path, options = {}) {
+  if (state.mode === 'static') {
+    return handleStaticApi(path, options);
+  }
+  const url = path.startsWith('/') ? `.${path}` : path;
   const res = await fetch(url, {
     headers: { 'Content-Type': 'application/json', ...(options.headers || {}) },
     ...options,
@@ -65,6 +170,104 @@ async function api(url, options = {}) {
     throw new Error((data?.error || 'Error en la solicitud') + details);
   }
   return data;
+}
+
+function handleStaticApi(path, options = {}) {
+  const method = (options.method || 'GET').toUpperCase();
+  const body = options.body ? JSON.parse(options.body) : {};
+
+  if (path === '/api/standard' && method === 'GET') {
+    return {
+      version: '1.2',
+      pillars: PILLARS,
+      auditCriteria: AUDIT_CRITERIA,
+      riskLevels: RISK_LEVELS,
+      appTypes: APP_TYPES,
+      dataClassifications: DATA_CLASSIFICATIONS,
+      proportionalityMatrix: PROPORTIONALITY_MATRIX,
+    };
+  }
+
+  if (path === '/api/projects' && method === 'GET') {
+    const projects = readLocalProjects().map((p) => ({
+      ...p,
+      proportionality: getProportionalityProfile(p.riskLevel),
+    }));
+    return { projects };
+  }
+
+  if (path === '/api/projects' && method === 'POST') {
+    const validation = validateProjectInput(body);
+    if (!validation.valid) {
+      throw new Error(`Datos inválidos. ${validation.errors.join(' ')}`);
+    }
+    const projects = readLocalProjects();
+    const now = new Date().toISOString();
+    const project = {
+      id: crypto.randomUUID(),
+      createdAt: now,
+      updatedAt: now,
+      ...validation.data,
+      audits: [],
+    };
+    projects.unshift(project);
+    writeLocalProjects(projects);
+    return {
+      project: { ...project, proportionality: getProportionalityProfile(project.riskLevel) },
+    };
+  }
+
+  const deleteMatch = path.match(/^\/api\/projects\/([^/]+)$/);
+  if (deleteMatch && method === 'DELETE') {
+    const id = decodeURIComponent(deleteMatch[1]);
+    const projects = readLocalProjects();
+    const next = projects.filter((p) => p.id !== id);
+    if (next.length === projects.length) throw new Error('Proyecto no encontrado.');
+    writeLocalProjects(next);
+    return { deleted: true };
+  }
+
+  const docsMatch = path.match(/^\/api\/projects\/([^/]+)\/docs$/);
+  if (docsMatch && method === 'GET') {
+    const id = decodeURIComponent(docsMatch[1]);
+    const project = readLocalProjects().find((p) => p.id === id);
+    if (!project) throw new Error('Proyecto no encontrado.');
+    return { docs: generateProjectDocs(project) };
+  }
+
+  const auditsMatch = path.match(/^\/api\/projects\/([^/]+)\/audits$/);
+  if (auditsMatch && method === 'POST') {
+    const id = decodeURIComponent(auditsMatch[1]);
+    const projects = readLocalProjects();
+    const project = projects.find((p) => p.id === id);
+    if (!project) throw new Error('Proyecto no encontrado.');
+    const validation = validateAuditInput(body);
+    if (!validation.valid) {
+      throw new Error(`Datos de auditoría inválidos. ${validation.errors.join(' ')}`);
+    }
+    const audit = {
+      id: crypto.randomUUID(),
+      createdAt: new Date().toISOString(),
+      ...validation.data,
+    };
+    project.audits.unshift(audit);
+    project.updatedAt = audit.createdAt;
+    writeLocalProjects(projects);
+    return { audit };
+  }
+
+  const reportMatch = path.match(/^\/api\/projects\/([^/]+)\/audits\/([^/]+)\/report$/);
+  if (reportMatch && method === 'GET') {
+    const projectId = decodeURIComponent(reportMatch[1]);
+    const auditId = decodeURIComponent(reportMatch[2]);
+    const project = readLocalProjects().find((p) => p.id === projectId);
+    if (!project) throw new Error('Proyecto no encontrado.');
+    const audit = project.audits.find((a) => a.id === auditId);
+    if (!audit) throw new Error('Auditoría no encontrada.');
+    return generateAuditReportMarkdown(project, audit);
+  }
+
+  throw new Error('Operación no soportada en modo estático.');
 }
 
 function verdictBadgeClass(verdict) {
@@ -240,39 +443,13 @@ function collectAuditItems() {
 
 function updateLiveVerdict() {
   if (!state.standard) return;
-  const items = collectAuditItems();
-  const criticalIds = new Set(state.standard.auditCriteria.filter((c) => c.critical).map((c) => c.id));
-  let cumple = 0;
-  let obs = 0;
-  let fail = 0;
-  let missingEv = 0;
-  let criticalFail = false;
-
-  for (const item of items) {
-    const hasEv = item.evidence.length >= 3;
-    if (item.status === 'cumple') {
-      cumple += 1;
-      if (!hasEv) missingEv += 1;
-    } else if (item.status === 'observacion') {
-      obs += 1;
-      if (!hasEv) missingEv += 1;
-    } else if (item.status === 'no_cumple') {
-      fail += 1;
-      if (criticalIds.has(item.id)) criticalFail = true;
-    }
-  }
-
-  const applicable = cumple + obs + fail;
-  const score = applicable > 0 ? Math.round(((cumple + obs * 0.7) / applicable) * 100) : 0;
-  let verdict = 'Aprobado';
-  if (applicable === 0 || criticalFail) verdict = 'Rechazado';
-  else if (fail > 0 || missingEv > 0) verdict = 'Condicionado';
-  else if (obs > 0) verdict = 'Aprobado con observaciones';
+  const evaluation = evaluateAuditVerdict(collectAuditItems());
+  const { verdict, score, summary } = evaluation;
 
   els.liveVerdictBox.innerHTML = `
     <strong>Vista previa del veredicto:</strong>
     <span class="badge ${verdictBadgeClass(verdict)}">${escapeHtml(verdict)} (${score}%)</span>
-    <span class="muted"> · Cumple: ${cumple} · Obs: ${obs} · No cumple: ${fail} · Sin evidencia: ${missingEv}</span>
+    <span class="muted"> · Cumple: ${summary.cumple} · Obs: ${summary.observacion} · No cumple: ${summary.no_cumple} · Sin evidencia: ${summary.missingEvidence}</span>
   `;
 }
 
@@ -368,6 +545,7 @@ async function loadProjects() {
 
 async function init() {
   try {
+    await detectMode();
     state.standard = await api('/api/standard');
     els.selectAppType.innerHTML = state.standard.appTypes
       .map((t) => `<option value="${escapeHtml(t)}">${escapeHtml(t)}</option>`)
@@ -384,7 +562,6 @@ async function init() {
   }
 }
 
-// Eventos UI
 els.tabs.forEach((btn) => btn.addEventListener('click', () => switchTab(btn.dataset.tab)));
 els.btnToggleCreator.addEventListener('click', () => els.creatorCard.classList.toggle('hidden'));
 els.btnCloseCreator.addEventListener('click', () => els.creatorCard.classList.add('hidden'));
