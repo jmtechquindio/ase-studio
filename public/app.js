@@ -1,27 +1,48 @@
 import {
   APP_TYPES,
+  ASE_12_SECTIONS,
+  ASE_IA_MAN_01_SECTIONS,
   AUDIT_CRITERIA,
+  AUTONOMY_LEVELS,
+  CRITICAL_BLOCKERS,
   DATA_CLASSIFICATIONS,
+  INITIAL_STANDARDS,
+  INITIAL_STANDARD_VERSIONS,
   PILLARS,
+  PROJECT_STATUSES,
   PROPORTIONALITY_MATRIX,
   RISK_LEVELS,
-  evaluateAuditVerdict,
+  ROLES_PERMISSIONS,
+  VERSION_STATUSES,
+  buildAgentMasterPrompt,
+  computeSectionDiff,
+  evaluateAudit100,
   generateAuditReportMarkdown,
   generateProjectDocs,
+  generateSmartRecommendations,
   getProportionalityProfile,
+  hasPermission,
   validateAuditInput,
   validateProjectInput,
 } from './ase-domain.mjs';
 
-const LOCAL_STORAGE_KEY = 'ase_studio_projects_v1';
+const LOCAL_DB_KEY = 'ase_studio_db_v2';
+const LEGACY_PROJECTS_KEY = 'ase_studio_projects_v1';
 
 const state = {
   mode: 'server',
   standard: null,
+  users: [],
+  activeUserId: 'usr-admin',
+  standards: [],
   projects: [],
+  dashboard: null,
   searchQuery: '',
   riskFilter: 'all',
+  stdSearch: '',
+  stdLevelFilter: 'all',
   wizardStep: 1,
+  activeAutonomy: 2,
   activeDocs: null,
   activeDocName: null,
   selectedAuditProjectId: null,
@@ -30,11 +51,21 @@ const state = {
 const els = {
   alert: document.getElementById('global-alert'),
   modeIndicator: document.getElementById('mode-indicator'),
+  activeUserSelect: document.getElementById('active-user-select'),
+  activeRoleBadge: document.getElementById('active-role-badge'),
   navCountProjects: document.getElementById('nav-count-projects'),
   navCountAudits: document.getElementById('nav-count-audits'),
-  kpiStrip: document.getElementById('kpi-strip'),
   tabs: document.querySelectorAll('.tab-btn'),
   panels: document.querySelectorAll('.tab-panel'),
+  // Dashboard
+  dashboardKpis: document.getElementById('dashboard-kpis'),
+  dashboardStandardsList: document.getElementById('dashboard-standards-list'),
+  dashboardActivityList: document.getElementById('dashboard-activity-list'),
+  dashGoStandard: document.getElementById('dash-go-standard'),
+  dashGoAudit: document.getElementById('dash-go-audit'),
+  btnOpenUsersModal: document.getElementById('btn-open-users-modal'),
+  // Projects
+  kpiStrip: document.getElementById('kpi-strip'),
   creatorCard: document.getElementById('creator-card'),
   btnToggleCreator: document.getElementById('btn-toggle-creator'),
   btnCloseCreator: document.getElementById('btn-close-creator'),
@@ -42,14 +73,55 @@ const els = {
   projectForm: document.getElementById('project-form'),
   selectAppType: document.getElementById('select-app-type'),
   selectDataClass: document.getElementById('select-data-class'),
+  selectProjectStatus: document.getElementById('select-project-status'),
   selectRiskLevel: document.getElementById('select-risk-level'),
-  riskCards: document.querySelectorAll('.risk-card'),
+  riskCards: document.querySelectorAll('#risk-cards .risk-card'),
   stepPills: document.querySelectorAll('.step-pill'),
   wizardSteps: document.querySelectorAll('.wizard-step'),
   creatorProportionality: document.getElementById('creator-proportionality'),
   projectSearch: document.getElementById('project-search'),
   riskFilterPills: document.querySelectorAll('#risk-filter-pills .filter-pill'),
   projectsList: document.getElementById('projects-list'),
+  // Standard & Versions
+  standardSearch: document.getElementById('standard-search'),
+  standardLevelFilter: document.querySelectorAll('#standard-level-filter .filter-pill'),
+  standardChapterNav: document.getElementById('standard-chapter-nav'),
+  standardSectionsList: document.getElementById('standard-sections-list'),
+  btnCopyStandard: document.getElementById('btn-copy-standard'),
+  btnDownloadStandard: document.getElementById('btn-download-standard'),
+  versionDocSelect: document.getElementById('version-doc-select'),
+  versionStatusSummary: document.getElementById('version-status-summary'),
+  versionsHistoryList: document.getElementById('versions-history-list'),
+  diffFromSelect: document.getElementById('diff-from-select'),
+  diffToSelect: document.getElementById('diff-to-select'),
+  btnRunDiff: document.getElementById('btn-run-diff'),
+  diffOutput: document.getElementById('diff-output'),
+  btnNewStdVersion: document.getElementById('btn-new-std-version'),
+  standardMatrix: document.getElementById('standard-matrix'),
+  // Agent Manual
+  agentProjectSelect: document.getElementById('agent-project-select'),
+  autonomyCards: document.querySelectorAll('#autonomy-cards .risk-card'),
+  autonomyDetailBox: document.getElementById('autonomy-detail-box'),
+  agentMasterPromptPreview: document.getElementById('agent-master-prompt-preview'),
+  btnCopyMasterPrompt: document.getElementById('btn-copy-master-prompt'),
+  btnCopyMasterPrompt2: document.getElementById('btn-copy-master-prompt-2'),
+  btnSaveAgentConfig: document.getElementById('btn-save-agent-config'),
+  agentManualSections: document.getElementById('agent-manual-sections'),
+  // Audits
+  auditProjectSelect: document.getElementById('audit-project-select'),
+  auditProjectSummary: document.getElementById('audit-project-summary'),
+  auditForm: document.getElementById('audit-form'),
+  auditCriteriaList: document.getElementById('audit-criteria-list'),
+  liveVerdictBox: document.getElementById('live-verdict-box'),
+  auditHistoryList: document.getElementById('audit-history-list'),
+  btnPrintPdf: document.getElementById('btn-print-pdf'),
+  findingForm: document.getElementById('finding-form'),
+  findingBlocker: document.getElementById('finding-blocker'),
+  projectFindingsList: document.getElementById('project-findings-list'),
+  actionForm: document.getElementById('action-form'),
+  projectActionsList: document.getElementById('project-actions-list'),
+  smartInsightsBox: document.getElementById('smart-insights-box'),
+  // Modals
   docsModal: document.getElementById('docs-modal'),
   docsModalTitle: document.getElementById('docs-modal-title'),
   docsTabs: document.getElementById('docs-tabs'),
@@ -57,18 +129,18 @@ const els = {
   btnCloseDocs: document.getElementById('btn-close-docs'),
   btnCopyDoc: document.getElementById('btn-copy-doc'),
   btnDownloadDoc: document.getElementById('btn-download-doc'),
-  auditProjectSelect: document.getElementById('audit-project-select'),
-  auditProjectSummary: document.getElementById('audit-project-summary'),
-  auditForm: document.getElementById('audit-form'),
-  auditCriteriaList: document.getElementById('audit-criteria-list'),
-  liveVerdictBox: document.getElementById('live-verdict-box'),
-  auditHistoryList: document.getElementById('audit-history-list'),
-  standardPillars: document.getElementById('standard-pillars'),
-  standardMatrix: document.getElementById('standard-matrix'),
+  usersModal: document.getElementById('users-modal'),
+  btnCloseUsers: document.getElementById('btn-close-users'),
+  userCreateForm: document.getElementById('user-create-form'),
+  usersList: document.getElementById('users-list'),
+  versionModal: document.getElementById('version-modal'),
+  btnCloseVersionModal: document.getElementById('btn-close-version-modal'),
+  newVersionForm: document.getElementById('new-version-form'),
+  // Help & Tour
   btnStartTour: document.getElementById('btn-start-tour'),
   btnStartTourHelp: document.getElementById('btn-start-tour-help'),
   helpGoCreate: document.getElementById('help-go-create'),
-  helpGoProjects: document.getElementById('help-go-projects'),
+  helpGoAgent: document.getElementById('help-go-agent'),
   helpGoAudit: document.getElementById('help-go-audit'),
   tourPopover: document.getElementById('tour-popover'),
   tourStepLabel: document.getElementById('tour-step-label'),
@@ -96,67 +168,82 @@ function showAlert(message, type = 'success') {
   }, 4500);
 }
 
-function buildSeedProjects() {
-  const sampleItems = [
-    { id: 'req', status: 'cumple', evidence: 'REQUIREMENTS.md aprobado con 6 criterios verificables', notes: '' },
-    { id: 'arch', status: 'cumple', evidence: 'ARCHITECTURE.md simple sin microservicios innecesarios', notes: '' },
-    { id: 'code', status: 'cumple', evidence: 'Revisión modular y funciones cortas en src/', notes: '' },
-    { id: 'eff', status: 'cumple', evidence: 'Consultas indexadas y caché en memoria validada', notes: '' },
-    { id: 'sec', status: 'observacion', evidence: 'Sin críticos; falta rotación automática de tokens', notes: 'Planificar para v1.1' },
-    { id: 'qa', status: 'cumple', evidence: 'Pruebas unitarias y de integración aprobadas', notes: '' },
-    { id: 'ux', status: 'cumple', evidence: 'Estados de carga/error/vacío y contraste WCAG AA', notes: '' },
-    { id: 'docs', status: 'cumple', evidence: 'PROJECT_CONTEXT.md y CHANGELOG.md al día', notes: '' },
-    { id: 'ops', status: 'cumple', evidence: 'Procedimiento de rollback documentado', notes: '' },
-    { id: 'auth', status: 'cumple', evidence: 'Despliegue autorizado explícitamente', notes: '' },
-  ];
-  const evaluation = evaluateAuditVerdict(sampleItems);
+function getActiveUser() {
+  return state.users.find((u) => u.id === state.activeUserId) || state.users[0] || { id: 'usr-admin', name: 'Ana Admin', role: 'Administrador' };
+}
 
-  return [
-    {
+/* MODO ESTÁTICO LOCALSTORAGE (GITHUB PAGES) */
+function readLocalDb() {
+  const raw = localStorage.getItem(LOCAL_DB_KEY);
+  if (raw) return JSON.parse(raw);
+
+  // Migrar proyectos previos si existen en ase_studio_projects_v1
+  let legacyProjects = [];
+  try {
+    const leg = localStorage.getItem(LEGACY_PROJECTS_KEY);
+    if (leg) legacyProjects = JSON.parse(leg);
+  } catch { /* ignorar */ }
+
+  const audits = [];
+  const projects = legacyProjects.map((p) => {
+    if (Array.isArray(p.audits)) {
+      for (const a of p.audits) audits.push({ projectId: p.id, ...a });
+    }
+    const { audits: _ignored, ...rest } = p;
+    return { owner: 'Equipo de Ingeniería', platform: 'Web', version: '1.0.0', status: 'En desarrollo', ...rest };
+  });
+
+  if (projects.length === 0) {
+    projects.push({
       id: 'ase-demo-portal',
       createdAt: '2026-12-20T12:00:00.000Z',
       updatedAt: '2026-12-20T12:30:00.000Z',
       name: 'Portal de Reservas Clínicas',
       description: 'Sistema web para agendar citas médicas, gestionar horarios de especialistas y enviar recordatorios.',
       appType: 'Sistema Administrativo',
+      owner: 'Diana Dev',
+      platform: 'Web / Cloud',
+      repository: 'https://github.com/jmtechquindio/portal-reservas',
+      version: '1.0.0',
+      status: 'En revisión',
       riskLevel: 'alto',
       riskJustification: 'Maneja datos personales de salud y autenticación de pacientes.',
       stack: 'Node.js, PostgreSQL, HTML/CSS/JS',
       dataClassification: 'Restringido',
-      users: ['Pacientes', 'Médicos', 'Administradores de clínica'],
-      requirements: ['Registro e inicio de sesión seguro', 'Agenda de citas por especialidad', 'Cancelación con 24h de anticipación'],
-      businessRules: ['Un médico no puede tener dos citas simultáneas', 'Los datos clínicos se cifran en tránsito y reposo'],
-      acceptanceCriteria: ['El paciente recibe confirmación verificable al agendar', 'Bloqueo de doble reserva en pruebas de concurrencia'],
-      entities: ['Paciente', 'Médico', 'Cita', 'RegistroAuditoria'],
-      securityControls: ['Validación estricta de entradas', 'Control de acceso por rol (RBAC)', 'Lockfile verificado'],
+      users: ['Pacientes', 'Médicos'],
+      requirements: ['Registro seguro', 'Agenda de citas'],
+      businessRules: ['Sin doble reserva'],
+      acceptanceCriteria: ['Pruebas en verde'],
+      entities: ['Paciente', 'Cita'],
+      securityControls: ['RBAC', 'Lockfile verificado'],
       usesAI: false,
-      audits: [
-        {
-          id: 'audit-demo-1',
-          createdAt: '2026-12-20T12:30:00.000Z',
-          auditor: 'Equipo QA / Arquitectura',
-          scope: 'Release v1.0.0 — Módulo de citas',
-          items: sampleItems,
-          exceptions: [],
-          ...evaluation,
-        },
-      ],
-    },
-  ];
-}
-
-function readLocalProjects() {
-  const raw = localStorage.getItem(LOCAL_STORAGE_KEY);
-  if (!raw) {
-    const seed = buildSeedProjects();
-    localStorage.setItem(LOCAL_STORAGE_KEY, JSON.stringify(seed));
-    return seed;
+    });
   }
-  return JSON.parse(raw);
+
+  const db = {
+    users: [
+      { id: 'usr-admin', name: 'Ana Admin', email: 'admin@ase.local', role: 'Administrador', assignedProjectIds: [] },
+      { id: 'usr-auditor', name: 'Carlos Auditor', email: 'auditor@ase.local', role: 'Auditor', assignedProjectIds: [] },
+      { id: 'usr-dev', name: 'Diana Dev', email: 'dev@ase.local', role: 'Desarrollador', assignedProjectIds: [] },
+      { id: 'usr-viewer', name: 'Luis Consulta', email: 'consulta@ase.local', role: 'Consulta', assignedProjectIds: [] },
+    ],
+    standards: structuredClone(INITIAL_STANDARDS),
+    standardVersions: structuredClone(INITIAL_STANDARD_VERSIONS),
+    projects,
+    agentConfigurations: projects.map((p) => ({ id: crypto.randomUUID(), projectId: p.id, autonomyLevel: 2 })),
+    audits,
+    auditFindings: [],
+    correctiveActions: [],
+    changeHistory: [
+      { id: crypto.randomUUID(), timestamp: new Date().toISOString(), actor: 'Sistema ASE', detail: 'Estándares ASE 1.2, ASE-IA-MAN-01 y ASE-AUD-01 inicializados en Borrador' },
+    ],
+  };
+  localStorage.setItem(LOCAL_DB_KEY, JSON.stringify(db));
+  return db;
 }
 
-function writeLocalProjects(projects) {
-  localStorage.setItem(LOCAL_STORAGE_KEY, JSON.stringify(projects));
+function writeLocalDb(db) {
+  localStorage.setItem(LOCAL_DB_KEY, JSON.stringify(db));
 }
 
 async function detectMode() {
@@ -166,22 +253,24 @@ async function detectMode() {
       const data = await res.json();
       if (data?.status === 'ok') {
         state.mode = 'server';
-        if (els.modeIndicator) els.modeIndicator.textContent = 'Servidor Node.js · Activo';
+        els.modeIndicator.textContent = 'Servidor Node.js · Activo';
         return;
       }
     }
-  } catch {
-    // Modo estático
-  }
+  } catch { /* modo estático */ }
   state.mode = 'static';
-  if (els.modeIndicator) els.modeIndicator.textContent = 'GitHub Pages · Modo Local';
+  els.modeIndicator.textContent = 'GitHub Pages · Modo Local';
 }
 
 async function api(path, options = {}) {
   if (state.mode === 'static') return handleStaticApi(path, options);
   const url = path.startsWith('/') ? `.${path}` : path;
   const res = await fetch(url, {
-    headers: { 'Content-Type': 'application/json', ...(options.headers || {}) },
+    headers: {
+      'Content-Type': 'application/json',
+      'X-ASE-User': state.activeUserId,
+      ...(options.headers || {}),
+    },
     ...options,
   });
   const contentType = res.headers.get('content-type') || '';
@@ -196,6 +285,14 @@ async function api(path, options = {}) {
 function handleStaticApi(path, options = {}) {
   const method = (options.method || 'GET').toUpperCase();
   const body = options.body ? JSON.parse(options.body) : {};
+  const db = readLocalDb();
+  const actor = db.users.find((u) => u.id === state.activeUserId) || db.users[0];
+
+  const checkPerm = (perm) => {
+    if (!hasPermission(actor.role, perm)) {
+      throw new Error(`Permiso denegado para el rol "${actor.role}" (requiere: ${perm}).`);
+    }
+  };
 
   if (path === '/api/standard' && method === 'GET') {
     return {
@@ -205,87 +302,257 @@ function handleStaticApi(path, options = {}) {
       riskLevels: RISK_LEVELS,
       appTypes: APP_TYPES,
       dataClassifications: DATA_CLASSIFICATIONS,
+      projectStatuses: PROJECT_STATUSES,
+      versionStatuses: VERSION_STATUSES,
+      autonomyLevels: AUTONOMY_LEVELS,
+      criticalBlockers: CRITICAL_BLOCKERS,
+      rolesPermissions: ROLES_PERMISSIONS,
       proportionalityMatrix: PROPORTIONALITY_MATRIX,
     };
   }
 
+  if (path === '/api/users' && method === 'GET') return { users: db.users };
+
+  if (path === '/api/users' && method === 'POST') {
+    checkPerm('users:manage');
+    const user = { id: crypto.randomUUID(), name: body.name, email: body.email, role: body.role, assignedProjectIds: [] };
+    db.users.push(user);
+    writeLocalDb(db);
+    return { user };
+  }
+
+  const userRoleMatch = path.match(/^\/api\/users\/([^/]+)\/role$/);
+  if (userRoleMatch && method === 'PATCH') {
+    checkPerm('users:manage');
+    const u = db.users.find((x) => x.id === decodeURIComponent(userRoleMatch[1]));
+    if (!u) throw new Error('Usuario no encontrado.');
+    u.role = body.role;
+    writeLocalDb(db);
+    return { user: u };
+  }
+
+  if (path === '/api/dashboard' && method === 'GET') {
+    const aseStd = db.standards.find((s) => s.id === 'std-ase-12');
+    const ver = db.standardVersions.find((v) => v.id === aseStd?.currentVersionId) || db.standardVersions[0];
+    return {
+      standardName: 'ASE 1.2 — AI Software Engineering',
+      standardVersion: ver?.versionNumber || '1.2',
+      approvalStatus: ver?.approvalStatus || 'Borrador',
+      projectsCount: db.projects.length,
+      agentsConfigured: db.agentConfigurations.length,
+      auditsCount: db.audits.length,
+      pendingReviewCount: db.projects.filter((p) => p.status === 'En revisión' || !db.audits.some((a) => a.projectId === p.id)).length,
+      openCriticalFindingsCount: db.auditFindings.filter((f) => f.severity === 'critico' && f.status !== 'cerrado').length,
+      recentActivity: db.changeHistory.slice(0, 12),
+    };
+  }
+
+  if (path === '/api/standards' && method === 'GET') {
+    return {
+      standards: db.standards.map((s) => ({
+        ...s,
+        versions: db.standardVersions.filter((v) => v.standardId === s.id),
+      })),
+    };
+  }
+
+  const createVerMatch = path.match(/^\/api\/standards\/([^/]+)\/versions$/);
+  if (createVerMatch && method === 'POST') {
+    checkPerm('standards:create_version');
+    const stdId = decodeURIComponent(createVerMatch[1]);
+    const std = db.standards.find((s) => s.id === stdId);
+    const prev = db.standardVersions.find((v) => v.id === std.currentVersionId);
+    const ver = {
+      id: crypto.randomUUID(),
+      standardId: stdId,
+      versionNumber: body.versionNumber,
+      createdAt: new Date().toISOString(),
+      author: actor.name,
+      description: body.description,
+      reason: body.reason,
+      approvalStatus: 'Borrador',
+      previousVersionId: prev?.id || null,
+      sections: structuredClone(prev?.sections || []),
+    };
+    db.standardVersions.unshift(ver);
+    db.changeHistory.unshift({ id: crypto.randomUUID(), timestamp: ver.createdAt, actor: actor.name, detail: `${std.code} v${ver.versionNumber} creada como Borrador` });
+    writeLocalDb(db);
+    return { version: ver };
+  }
+
+  const verStatusMatch = path.match(/^\/api\/standard-versions\/([^/]+)\/status$/);
+  if (verStatusMatch && method === 'PATCH') {
+    checkPerm('standards:approve');
+    const ver = db.standardVersions.find((v) => v.id === decodeURIComponent(verStatusMatch[1]));
+    if (!ver) throw new Error('Versión no encontrada.');
+    if (ver.approvalStatus === 'Aprobado' && body.approvalStatus !== 'Obsoleto') {
+      throw new Error('No se puede modificar un documento aprobado; cree una nueva versión.');
+    }
+    ver.approvalStatus = body.approvalStatus;
+    if (body.approvalStatus === 'Aprobado') {
+      db.standardVersions.forEach((o) => {
+        if (o.standardId === ver.standardId && o.id !== ver.id && o.approvalStatus === 'Aprobado') o.approvalStatus = 'Obsoleto';
+      });
+      const std = db.standards.find((s) => s.id === ver.standardId);
+      if (std) std.currentVersionId = ver.id;
+    }
+    db.changeHistory.unshift({ id: crypto.randomUUID(), timestamp: new Date().toISOString(), actor: actor.name, detail: `Versión ${ver.versionNumber} → ${body.approvalStatus}` });
+    writeLocalDb(db);
+    return { version: ver };
+  }
+
+  if (path.startsWith('/api/standard-versions/diff') && method === 'GET') {
+    const url = new URL(path, 'http://localhost');
+    const fromVer = db.standardVersions.find((v) => v.id === url.searchParams.get('from'));
+    const toVer = db.standardVersions.find((v) => v.id === url.searchParams.get('to'));
+    return {
+      from: { versionNumber: fromVer?.versionNumber || '?' },
+      to: { versionNumber: toVer?.versionNumber || '?' },
+      changes: computeSectionDiff(fromVer?.sections || [], toVer?.sections || []),
+    };
+  }
+
   if (path === '/api/projects' && method === 'GET') {
-    const projects = readLocalProjects().map((p) => ({
+    const projects = db.projects.map((p) => ({
       ...p,
       proportionality: getProportionalityProfile(p.riskLevel),
+      audits: db.audits.filter((a) => a.projectId === p.id),
+      agentConfig: db.agentConfigurations.find((c) => c.projectId === p.id) || { autonomyLevel: 2 },
+      findings: db.auditFindings.filter((f) => f.projectId === p.id),
+      correctiveActions: db.correctiveActions.filter((a) => a.projectId === p.id),
     }));
     return { projects };
   }
 
   if (path === '/api/projects' && method === 'POST') {
+    checkPerm('projects:write');
     const validation = validateProjectInput(body);
     if (!validation.valid) throw new Error(`Datos inválidos. ${validation.errors.join(' ')}`);
-    const projects = readLocalProjects();
     const now = new Date().toISOString();
-    const project = { id: crypto.randomUUID(), createdAt: now, updatedAt: now, ...validation.data, audits: [] };
-    projects.unshift(project);
-    writeLocalProjects(projects);
-    return { project: { ...project, proportionality: getProportionalityProfile(project.riskLevel) } };
+    const project = { id: crypto.randomUUID(), createdAt: now, updatedAt: now, ...validation.data };
+    db.projects.unshift(project);
+    db.agentConfigurations.push({ id: crypto.randomUUID(), projectId: project.id, autonomyLevel: 2 });
+    db.changeHistory.unshift({ id: crypto.randomUUID(), projectId: project.id, timestamp: now, actor: actor.name, detail: `Proyecto "${project.name}" creado` });
+    writeLocalDb(db);
+    return { project: { ...project, proportionality: getProportionalityProfile(project.riskLevel), audits: [], findings: [], correctiveActions: [], agentConfig: { autonomyLevel: 2 } } };
   }
 
-  const deleteMatch = path.match(/^\/api\/projects\/([^/]+)$/);
-  if (deleteMatch && method === 'DELETE') {
-    const id = decodeURIComponent(deleteMatch[1]);
-    const projects = readLocalProjects();
-    const next = projects.filter((p) => p.id !== id);
-    if (next.length === projects.length) throw new Error('Proyecto no encontrado.');
-    writeLocalProjects(next);
+  const delMatch = path.match(/^\/api\/projects\/([^/]+)$/);
+  if (delMatch && method === 'DELETE') {
+    checkPerm('projects:write');
+    const id = decodeURIComponent(delMatch[1]);
+    db.projects = db.projects.filter((p) => p.id !== id);
+    db.audits = db.audits.filter((a) => a.projectId !== id);
+    db.auditFindings = db.auditFindings.filter((f) => f.projectId !== id);
+    db.correctiveActions = db.correctiveActions.filter((a) => a.projectId !== id);
+    writeLocalDb(db);
     return { deleted: true };
+  }
+
+  const agentMatch = path.match(/^\/api\/projects\/([^/]+)\/agent$/);
+  if (agentMatch && method === 'PUT') {
+    checkPerm('agent:configure');
+    const id = decodeURIComponent(agentMatch[1]);
+    let cfg = db.agentConfigurations.find((c) => c.projectId === id);
+    if (!cfg) { cfg = { id: crypto.randomUUID(), projectId: id, autonomyLevel: body.autonomyLevel }; db.agentConfigurations.push(cfg); }
+    else cfg.autonomyLevel = body.autonomyLevel;
+    db.changeHistory.unshift({ id: crypto.randomUUID(), projectId: id, timestamp: new Date().toISOString(), actor: actor.name, detail: `Autonomía Nivel ${body.autonomyLevel}` });
+    writeLocalDb(db);
+    return { agentConfig: cfg };
   }
 
   const docsMatch = path.match(/^\/api\/projects\/([^/]+)\/docs$/);
   if (docsMatch && method === 'GET') {
-    const id = decodeURIComponent(docsMatch[1]);
-    const project = readLocalProjects().find((p) => p.id === id);
-    if (!project) throw new Error('Proyecto no encontrado.');
+    const project = db.projects.find((p) => p.id === decodeURIComponent(docsMatch[1]));
     return { docs: generateProjectDocs(project) };
+  }
+
+  const insightsMatch = path.match(/^\/api\/projects\/([^/]+)\/smart-insights$/);
+  if (insightsMatch && method === 'GET') {
+    const id = decodeURIComponent(insightsMatch[1]);
+    const project = db.projects.find((p) => p.id === id);
+    return {
+      insights: generateSmartRecommendations(
+        project,
+        db.audits.filter((a) => a.projectId === id),
+        db.auditFindings.filter((f) => f.projectId === id),
+      ),
+    };
   }
 
   const auditsMatch = path.match(/^\/api\/projects\/([^/]+)\/audits$/);
   if (auditsMatch && method === 'POST') {
+    checkPerm('audits:create');
     const id = decodeURIComponent(auditsMatch[1]);
-    const projects = readLocalProjects();
-    const project = projects.find((p) => p.id === id);
-    if (!project) throw new Error('Proyecto no encontrado.');
-    const validation = validateAuditInput(body);
-    if (!validation.valid) throw new Error(`Datos de auditoría inválidos. ${validation.errors.join(' ')}`);
-    const audit = { id: crypto.randomUUID(), createdAt: new Date().toISOString(), ...validation.data };
-    project.audits.unshift(audit);
-    project.updatedAt = audit.createdAt;
-    writeLocalProjects(projects);
+    const findings = db.auditFindings.filter((f) => f.projectId === id);
+    const validation = validateAuditInput({ ...body, findings });
+    if (!validation.valid) throw new Error(`Datos inválidos. ${validation.errors.join(' ')}`);
+    const audit = { id: crypto.randomUUID(), projectId: id, createdAt: new Date().toISOString(), ...validation.data };
+    db.audits.unshift(audit);
+    db.changeHistory.unshift({ id: crypto.randomUUID(), projectId: id, timestamp: audit.createdAt, actor: actor.name, detail: `Auditoría "${audit.scope}": ${audit.score}%` });
+    writeLocalDb(db);
     return { audit };
+  }
+
+  const findingsMatch = path.match(/^\/api\/projects\/([^/]+)\/findings$/);
+  if (findingsMatch && method === 'POST') {
+    checkPerm('findings:create');
+    const id = decodeURIComponent(findingsMatch[1]);
+    const finding = { id: crypto.randomUUID(), projectId: id, createdAt: new Date().toISOString(), status: 'abierto', ...body };
+    db.auditFindings.unshift(finding);
+    db.changeHistory.unshift({ id: crypto.randomUUID(), projectId: id, timestamp: finding.createdAt, actor: actor.name, detail: `Hallazgo [${finding.severity}]: ${finding.title}` });
+    writeLocalDb(db);
+    return { finding };
+  }
+
+  const findingPatchMatch = path.match(/^\/api\/projects\/([^/]+)\/findings\/([^/]+)$/);
+  if (findingPatchMatch && method === 'PATCH') {
+    const f = db.auditFindings.find((x) => x.id === decodeURIComponent(findingPatchMatch[2]));
+    if (f) f.status = body.status;
+    writeLocalDb(db);
+    return { finding: f };
+  }
+
+  const actionsMatch = path.match(/^\/api\/projects\/([^/]+)\/actions$/);
+  if (actionsMatch && method === 'POST') {
+    checkPerm('findings:create');
+    const id = decodeURIComponent(actionsMatch[1]);
+    const action = { id: crypto.randomUUID(), projectId: id, createdAt: new Date().toISOString(), status: 'pendiente', ...body };
+    db.correctiveActions.unshift(action);
+    writeLocalDb(db);
+    return { action };
   }
 
   const reportMatch = path.match(/^\/api\/projects\/([^/]+)\/audits\/([^/]+)\/report$/);
   if (reportMatch && method === 'GET') {
     const projectId = decodeURIComponent(reportMatch[1]);
     const auditId = decodeURIComponent(reportMatch[2]);
-    const project = readLocalProjects().find((p) => p.id === projectId);
-    if (!project) throw new Error('Proyecto no encontrado.');
-    const audit = project.audits.find((a) => a.id === auditId);
-    if (!audit) throw new Error('Auditoría no encontrada.');
-    return generateAuditReportMarkdown(project, audit);
+    const project = db.projects.find((p) => p.id === projectId);
+    const audit = db.audits.find((a) => a.id === auditId);
+    return generateAuditReportMarkdown(
+      project,
+      audit,
+      db.auditFindings.filter((f) => f.projectId === projectId),
+      db.correctiveActions.filter((a) => a.projectId === projectId),
+    );
   }
 
-  throw new Error('Operación no soportada en modo estático.');
+  throw new Error('Operación no soportada.');
 }
 
 function verdictBadgeClass(verdict) {
-  if (verdict === 'Aprobado') return 'badge-aprobado';
-  if (verdict === 'Aprobado con observaciones') return 'badge-observaciones';
-  if (verdict === 'Condicionado') return 'badge-condicionado';
+  const v = String(verdict || '').toLowerCase();
+  if (v.includes('alto') || v === 'aprobado') return 'badge-aprobado';
+  if (v.includes('satisfactorio') || v.includes('observaciones')) return 'badge-observaciones';
+  if (v.includes('condicionado')) return 'badge-condicionado';
   return 'badge-rechazado';
 }
 
 function verdictColor(verdict) {
-  if (verdict === 'Aprobado') return '#22c55e';
-  if (verdict === 'Aprobado con observaciones') return '#f59e0b';
-  if (verdict === 'Condicionado') return '#f97316';
+  const v = String(verdict || '').toLowerCase();
+  if (v.includes('alto') || v === 'aprobado') return '#22c55e';
+  if (v.includes('satisfactorio') || v.includes('observaciones')) return '#f59e0b';
+  if (v.includes('condicionado')) return '#f97316';
   return '#ef4444';
 }
 
@@ -300,100 +567,149 @@ function setWizardStep(step) {
   els.wizardSteps.forEach((s) => s.classList.toggle('active', Number(s.dataset.step) === step));
 }
 
+/* RENDERERS */
+function renderUsersSelector() {
+  els.activeUserSelect.innerHTML = state.users
+    .map((u) => `<option value="${escapeHtml(u.id)}">${escapeHtml(u.name)} (${escapeHtml(u.role)})</option>`)
+    .join('');
+  els.activeUserSelect.value = state.activeUserId;
+  const user = getActiveUser();
+  els.activeRoleBadge.innerHTML = `<span class="badge">${escapeHtml(user.role)}</span><span>Permisos activos</span>`;
+
+  els.usersList.innerHTML = state.users
+    .map(
+      (u) => `
+      <div class="audit-history-item">
+        <div>
+          <strong>${escapeHtml(u.name)}</strong>
+          <div class="muted"><small>${escapeHtml(u.email)}</small></div>
+        </div>
+        <select class="user-role-change" data-user="${escapeHtml(u.id)}" style="width:auto">
+          ${Object.keys(ROLES_PERMISSIONS).map((r) => `<option value="${r}" ${u.role === r ? 'selected' : ''}>${r}</option>`).join('')}
+        </select>
+      </div>
+    `,
+    )
+    .join('');
+
+  els.usersList.querySelectorAll('.user-role-change').forEach((sel) => {
+    sel.addEventListener('change', async () => {
+      try {
+        await api(`/api/users/${encodeURIComponent(sel.dataset.user)}/role`, {
+          method: 'PATCH',
+          body: JSON.stringify({ role: sel.value }),
+        });
+        showAlert('Rol actualizado.');
+        await refreshAll();
+      } catch (err) {
+        showAlert(err.message, 'error');
+        renderUsersSelector();
+      }
+    });
+  });
+}
+
+function renderDashboard() {
+  const d = state.dashboard;
+  if (!d) return;
+  els.dashboardKpis.innerHTML = `
+    <div class="kpi-card"><div><span class="kpi-label">Estándar activo</span><span class="kpi-value">ASE ${escapeHtml(d.standardVersion)}</span><small class="badge ${d.approvalStatus === 'Aprobado' ? 'badge-aprobado' : 'badge-observaciones'}">${escapeHtml(d.approvalStatus)}</small></div></div>
+    <div class="kpi-card"><div><span class="kpi-label">Proyectos</span><span class="kpi-value">${d.projectsCount}</span><small class="muted">Pendientes revisión: ${d.pendingReviewCount}</small></div></div>
+    <div class="kpi-card"><div><span class="kpi-label">Agentes IA</span><span class="kpi-value">${d.agentsConfigured}</span><small class="muted">Auditorías: ${d.auditsCount}</small></div></div>
+    <div class="kpi-card"><div><span class="kpi-label">Críticos abiertos</span><span class="kpi-value" style="color:${d.openCriticalFindingsCount > 0 ? '#ef4444' : '#22c55e'}">${d.openCriticalFindingsCount}</span><small class="muted">Bloqueantes ASE-AUD-01</small></div></div>
+  `;
+
+  els.dashboardStandardsList.innerHTML = state.standards
+    .map((s) => {
+      const cur = s.versions.find((v) => v.id === s.currentVersionId) || s.versions[0];
+      return `
+        <div class="audit-history-item">
+          <div>
+            <strong>${escapeHtml(s.code)}</strong> — ${escapeHtml(s.title)}
+            <div class="muted"><small>Versión ${escapeHtml(cur?.versionNumber || '1.2')} · Autor: ${escapeHtml(cur?.author || '')}</small></div>
+          </div>
+          <span class="badge ${cur?.approvalStatus === 'Aprobado' ? 'badge-aprobado' : 'badge-observaciones'}">${escapeHtml(cur?.approvalStatus || 'Borrador')}</span>
+        </div>
+      `;
+    })
+    .join('');
+
+  els.dashboardActivityList.innerHTML = (d.recentActivity || [])
+    .map(
+      (a) => `
+      <div class="activity-item">
+        <strong>${escapeHtml(a.actor)}</strong>: ${escapeHtml(a.detail)}
+        <div class="muted"><small>${escapeHtml(new Date(a.timestamp).toLocaleString())}</small></div>
+      </div>
+    `,
+    )
+    .join('') || '<p class="muted">Sin actividades recientes.</p>';
+}
+
 function renderProportionalityPreview() {
   if (!state.standard) return;
-  const level = els.selectRiskLevel.value;
-  const profile = state.standard.proportionalityMatrix[level];
+  const profile = state.standard.proportionalityMatrix[els.selectRiskLevel.value];
   if (!profile) return;
-
   els.creatorProportionality.innerHTML = `
     <strong>Proporcionalidad automática · ${escapeHtml(profile.label)}</strong>
     <span class="muted"> — ${escapeHtml(profile.description)}</span>
     <div class="prop-grid">
-      <div class="prop-box"><span class="eyebrow">Documentos obligatorios</span>${escapeHtml(profile.requiredDocs.join(', '))}</div>
-      <div class="prop-box"><span class="eyebrow">Pruebas mínimas</span>${escapeHtml(profile.testing)}</div>
-      <div class="prop-box"><span class="eyebrow">Revisión y operación</span>${escapeHtml(profile.review)}</div>
-    </div>
-  `;
-}
-
-function renderKpiStrip() {
-  const total = state.projects.length;
-  const audited = state.projects.filter((p) => p.audits && p.audits.length > 0).length;
-  const totalAudits = state.projects.reduce((acc, p) => acc + (p.audits?.length || 0), 0);
-  const highRisk = state.projects.filter((p) => p.riskLevel === 'alto').length;
-  const aiEnabled = state.projects.filter((p) => p.usesAI).length;
-
-  if (els.navCountProjects) els.navCountProjects.textContent = String(total);
-  if (els.navCountAudits) els.navCountAudits.textContent = String(totalAudits);
-  if (!els.kpiStrip) return;
-
-  els.kpiStrip.innerHTML = `
-    <div class="kpi-card">
-      <div class="kpi-icon"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/></svg></div>
-      <div><span class="kpi-label">Apps registradas</span><span class="kpi-value">${total}</span></div>
-    </div>
-    <div class="kpi-card">
-      <div class="kpi-icon"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M9 11l3 3L22 4"/><path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11"/></svg></div>
-      <div><span class="kpi-label">Apps auditadas</span><span class="kpi-value">${audited} / ${total}</span></div>
-    </div>
-    <div class="kpi-card">
-      <div class="kpi-icon"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg></div>
-      <div><span class="kpi-label">Riesgo alto</span><span class="kpi-value">${highRisk}</span></div>
-    </div>
-    <div class="kpi-card">
-      <div class="kpi-icon"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 2v4m0 12v4M4.93 4.93l2.83 2.83m8.48 8.48l2.83 2.83M2 12h4m12 0h4"/></svg></div>
-      <div><span class="kpi-label">Con IA / MCP</span><span class="kpi-value">${aiEnabled}</span></div>
+      <div class="prop-box"><span class="eyebrow">Documentos</span>${escapeHtml(profile.requiredDocs.join(', '))}</div>
+      <div class="prop-box"><span class="eyebrow">Pruebas</span>${escapeHtml(profile.testing)}</div>
+      <div class="prop-box"><span class="eyebrow">Revisión</span>${escapeHtml(profile.review)}</div>
     </div>
   `;
 }
 
 function renderProjects() {
-  renderKpiStrip();
+  const total = state.projects.length;
+  const audited = state.projects.filter((p) => p.audits?.length > 0).length;
+  const totalAudits = state.projects.reduce((acc, p) => acc + (p.audits?.length || 0), 0);
+  const highRisk = state.projects.filter((p) => p.riskLevel === 'alto').length;
+  const aiEnabled = state.projects.filter((p) => p.usesAI).length;
+
+  els.navCountProjects.textContent = String(total);
+  els.navCountAudits.textContent = String(totalAudits);
+  els.kpiStrip.innerHTML = `
+    <div class="kpi-card"><div><span class="kpi-label">Apps registradas</span><span class="kpi-value">${total}</span></div></div>
+    <div class="kpi-card"><div><span class="kpi-label">Apps auditadas</span><span class="kpi-value">${audited} / ${total}</span></div></div>
+    <div class="kpi-card"><div><span class="kpi-label">Riesgo alto</span><span class="kpi-value">${highRisk}</span></div></div>
+    <div class="kpi-card"><div><span class="kpi-label">Con IA / MCP</span><span class="kpi-value">${aiEnabled}</span></div></div>
+  `;
+
   const q = state.searchQuery.toLowerCase();
   const filtered = state.projects.filter((p) => {
     const matchesRisk = state.riskFilter === 'all' || p.riskLevel === state.riskFilter;
-    const matchesQuery =
-      !q ||
-      p.name.toLowerCase().includes(q) ||
-      p.description.toLowerCase().includes(q) ||
-      p.stack.toLowerCase().includes(q);
+    const matchesQuery = !q || p.name.toLowerCase().includes(q) || p.description.toLowerCase().includes(q) || p.stack.toLowerCase().includes(q) || (p.owner || '').toLowerCase().includes(q);
     return matchesRisk && matchesQuery;
   });
 
   if (filtered.length === 0) {
-    els.projectsList.innerHTML = '<div class="card"><p class="muted">No hay proyectos que coincidan con el filtro actual.</p></div>';
+    els.projectsList.innerHTML = '<div class="card"><p class="muted">No hay proyectos que coincidan con el filtro.</p></div>';
     return;
   }
 
   els.projectsList.innerHTML = filtered
     .map((p) => {
-      const latestAudit = p.audits?.[0];
-      const auditBadge = latestAudit
-        ? `<span class="badge ${verdictBadgeClass(latestAudit.verdict)}">${escapeHtml(latestAudit.verdict)} (${latestAudit.score}%)</span>`
+      const latest = p.audits?.[0];
+      const auditBadge = latest
+        ? `<span class="badge ${verdictBadgeClass(latest.verdict)}">${escapeHtml(latest.verdict)} (${latest.score}%)</span>`
         : '<span class="badge">Sin auditar</span>';
-      const scoreBar = latestAudit
-        ? `<div class="score-bar-wrap" title="Cumplimiento: ${latestAudit.score}%"><div class="score-bar-fill" style="width:${latestAudit.score}%"></div></div>`
-        : '';
-
       return `
         <article class="project-card risk-${escapeHtml(p.riskLevel)}" data-id="${escapeHtml(p.id)}">
           <div class="badges">
             <span class="badge badge-${escapeHtml(p.riskLevel)}">Riesgo ${escapeHtml(p.riskLevel.toUpperCase())}</span>
-            <span class="badge">${escapeHtml(p.appType)}</span>
-            ${p.usesAI ? '<span class="badge">IA / MCP</span>' : ''}
+            <span class="badge">${escapeHtml(p.status || 'En diseño')} · v${escapeHtml(p.version || '1.0.0')}</span>
             ${auditBadge}
           </div>
           <h3>${escapeHtml(p.name)}</h3>
           <p class="muted">${escapeHtml(p.description)}</p>
-          ${scoreBar}
           <div class="project-meta">
-            <span>Stack: ${escapeHtml(p.stack)}</span>
-            <span>·</span>
-            <span>Datos: ${escapeHtml(p.dataClassification)}</span>
+            <span>Resp: ${escapeHtml(p.owner || 'N/D')}</span>·<span>Stack: ${escapeHtml(p.stack)}</span>·<span>Autonomía: N${p.agentConfig?.autonomyLevel || 2}</span>
           </div>
           <div class="card-actions">
-            <button type="button" class="btn btn-secondary btn-sm btn-view-docs" data-id="${escapeHtml(p.id)}">Docs y Prompt</button>
+            <button type="button" class="btn btn-secondary btn-sm btn-view-docs" data-id="${escapeHtml(p.id)}">Docs</button>
+            <button type="button" class="btn btn-secondary btn-sm btn-go-agent" data-id="${escapeHtml(p.id)}">Agente IA</button>
             <button type="button" class="btn btn-primary btn-sm btn-go-audit" data-id="${escapeHtml(p.id)}">Auditar</button>
             <button type="button" class="btn btn-danger btn-sm btn-delete-project" data-id="${escapeHtml(p.id)}">Eliminar</button>
           </div>
@@ -402,20 +718,19 @@ function renderProjects() {
     })
     .join('');
 
-  document.querySelectorAll('.btn-view-docs').forEach((btn) =>
-    btn.addEventListener('click', () => openDocsViewer(btn.dataset.id)),
-  );
-  document.querySelectorAll('.btn-go-audit').forEach((btn) =>
-    btn.addEventListener('click', () => {
-      state.selectedAuditProjectId = btn.dataset.id;
-      els.auditProjectSelect.value = btn.dataset.id;
-      renderAuditProjectContext();
-      switchTab('audits');
-    }),
-  );
-  document.querySelectorAll('.btn-delete-project').forEach((btn) =>
-    btn.addEventListener('click', () => deleteProject(btn.dataset.id)),
-  );
+  document.querySelectorAll('.btn-view-docs').forEach((b) => b.addEventListener('click', () => openDocsViewer(b.dataset.id)));
+  document.querySelectorAll('.btn-go-agent').forEach((b) => b.addEventListener('click', () => {
+    els.agentProjectSelect.value = b.dataset.id;
+    renderAgentPanel();
+    switchTab('agent');
+  }));
+  document.querySelectorAll('.btn-go-audit').forEach((b) => b.addEventListener('click', () => {
+    state.selectedAuditProjectId = b.dataset.id;
+    els.auditProjectSelect.value = b.dataset.id;
+    renderAuditProjectContext();
+    switchTab('audits');
+  }));
+  document.querySelectorAll('.btn-delete-project').forEach((b) => b.addEventListener('click', () => deleteProject(b.dataset.id)));
 }
 
 async function openDocsViewer(projectId) {
@@ -425,15 +740,8 @@ async function openDocsViewer(projectId) {
     state.activeDocs = docs;
     const names = Object.keys(docs);
     state.activeDocName = names[0];
-
     els.docsModalTitle.textContent = `Documentación ASE 1.2 — ${project?.name || ''}`;
-    els.docsTabs.innerHTML = names
-      .map(
-        (name, idx) =>
-          `<button type="button" class="doc-tab ${idx === 0 ? 'active' : ''}" data-doc="${escapeHtml(name)}">${escapeHtml(name)}</button>`,
-      )
-      .join('');
-
+    els.docsTabs.innerHTML = names.map((n, i) => `<button type="button" class="doc-tab ${i === 0 ? 'active' : ''}" data-doc="${escapeHtml(n)}">${escapeHtml(n)}</button>`).join('');
     els.docsTabs.querySelectorAll('.doc-tab').forEach((btn) => {
       btn.addEventListener('click', () => {
         state.activeDocName = btn.dataset.doc;
@@ -441,7 +749,6 @@ async function openDocsViewer(projectId) {
         els.docContent.textContent = state.activeDocs[state.activeDocName] || '';
       });
     });
-
     els.docContent.textContent = docs[state.activeDocName] || '';
     els.docsModal.classList.remove('hidden');
   } catch (err) {
@@ -452,13 +759,149 @@ async function openDocsViewer(projectId) {
 async function deleteProject(projectId) {
   try {
     await api(`/api/projects/${encodeURIComponent(projectId)}`, { method: 'DELETE' });
-    showAlert('Proyecto eliminado correctamente.');
-    await loadProjects();
+    showAlert('Proyecto eliminado.');
+    await refreshAll();
   } catch (err) {
     showAlert(err.message, 'error');
   }
 }
 
+/* ESTÁNDAR ASE 1.2 + VERSIONADO */
+function renderStandardReader() {
+  const stdObj = state.standards.find((s) => s.id === 'std-ase-12');
+  const activeVer = stdObj?.versions.find((v) => v.id === stdObj.currentVersionId) || stdObj?.versions[0];
+  const sections = activeVer?.sections || ASE_12_SECTIONS;
+
+  const q = state.stdSearch.toLowerCase();
+  const filtered = sections.filter((s) => {
+    const matchLevel = state.stdLevelFilter === 'all' || s.level === state.stdLevelFilter;
+    const matchQ = !q || s.chapter.toLowerCase().includes(q) || s.content.toLowerCase().includes(q);
+    return matchLevel && matchQ;
+  });
+
+  els.standardChapterNav.innerHTML = filtered
+    .map((s) => `<button type="button" class="chapter-link" data-sec="${escapeHtml(s.id)}">${escapeHtml(s.chapter)}</button>`)
+    .join('');
+
+  els.standardSectionsList.innerHTML = filtered
+    .map(
+      (s) => `
+      <article class="std-section-card" id="${escapeHtml(s.id)}">
+        <h4>
+          <span>${escapeHtml(s.chapter)}</span>
+          <span class="badge ${s.level === 'obligatorio' ? 'badge-alto' : 'badge-bajo'}">${escapeHtml(s.level.toUpperCase())}</span>
+        </h4>
+        <p>${escapeHtml(s.content)}</p>
+      </article>
+    `,
+    )
+    .join('') || '<p class="muted">Sin coincidencias en el estándar.</p>';
+
+  els.standardChapterNav.querySelectorAll('.chapter-link').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      document.getElementById(btn.dataset.sec)?.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+    });
+  });
+
+  // Versionado
+  els.versionDocSelect.innerHTML = state.standards
+    .map((s) => `<option value="${escapeHtml(s.id)}">${escapeHtml(s.code)} — ${escapeHtml(s.title)}</option>`)
+    .join('');
+  renderVersionsList();
+
+  if (state.standard) {
+    els.standardMatrix.innerHTML = Object.entries(state.standard.proportionalityMatrix)
+      .map(
+        ([level, info]) => `
+        <div class="project-card risk-${escapeHtml(level)}">
+          <div class="badges"><span class="badge badge-${escapeHtml(level)}">${escapeHtml(info.label)}</span></div>
+          <p class="muted">${escapeHtml(info.description)}</p>
+          <small><strong>Docs:</strong> ${escapeHtml(info.requiredDocs.join(', '))}</small>
+          <small><strong>Pruebas:</strong> ${escapeHtml(info.testing)}</small>
+        </div>
+      `,
+      )
+      .join('');
+  }
+}
+
+function renderVersionsList() {
+  const std = state.standards.find((s) => s.id === els.versionDocSelect.value) || state.standards[0];
+  if (!std) return;
+  const cur = std.versions.find((v) => v.id === std.currentVersionId) || std.versions[0];
+  els.versionStatusSummary.textContent = `Vigente: v${cur?.versionNumber || '1.2'} (${cur?.approvalStatus || 'Borrador'}) · Total versiones: ${std.versions.length}`;
+
+  els.versionsHistoryList.innerHTML = std.versions
+    .map(
+      (v) => `
+      <div class="audit-history-item">
+        <div>
+          <span class="badge ${v.approvalStatus === 'Aprobado' ? 'badge-aprobado' : 'badge-observaciones'}">${escapeHtml(v.approvalStatus)}</span>
+          <strong>v${escapeHtml(v.versionNumber)}</strong> — ${escapeHtml(v.description)}
+          <div class="muted"><small>Autor: ${escapeHtml(v.author)} · Motivo: ${escapeHtml(v.reason)}</small></div>
+        </div>
+        <div class="header-actions">
+          ${v.approvalStatus === 'Borrador' ? `<button type="button" class="btn btn-secondary btn-sm btn-ver-status" data-id="${escapeHtml(v.id)}" data-status="En revisión">Enviar a Revisión</button>` : ''}
+          ${v.approvalStatus !== 'Aprobado' && v.approvalStatus !== 'Obsoleto' ? `<button type="button" class="btn btn-primary btn-sm btn-ver-status" data-id="${escapeHtml(v.id)}" data-status="Aprobado">Aprobar</button>` : ''}
+        </div>
+      </div>
+    `,
+    )
+    .join('');
+
+  els.versionsHistoryList.querySelectorAll('.btn-ver-status').forEach((btn) => {
+    btn.addEventListener('click', async () => {
+      try {
+        await api(`/api/standard-versions/${encodeURIComponent(btn.dataset.id)}/status`, {
+          method: 'PATCH',
+          body: JSON.stringify({ approvalStatus: btn.dataset.status }),
+        });
+        showAlert(`Estado actualizado a ${btn.dataset.status}.`);
+        await refreshAll();
+      } catch (err) {
+        showAlert(err.message, 'error');
+      }
+    });
+  });
+
+  const opts = std.versions.map((v) => `<option value="${escapeHtml(v.id)}">v${escapeHtml(v.versionNumber)} (${escapeHtml(v.approvalStatus)})</option>`).join('');
+  els.diffFromSelect.innerHTML = opts;
+  els.diffToSelect.innerHTML = opts;
+}
+
+/* MANUAL DEL AGENTE ASE-IA-MAN-01 */
+function renderAgentPanel() {
+  els.agentProjectSelect.innerHTML = state.projects
+    .map((p) => `<option value="${escapeHtml(p.id)}">${escapeHtml(p.name)}</option>`)
+    .join('');
+  const project = state.projects.find((p) => p.id === els.agentProjectSelect.value) || state.projects[0] || null;
+  if (project?.agentConfig?.autonomyLevel) {
+    state.activeAutonomy = project.agentConfig.autonomyLevel;
+  }
+
+  els.autonomyCards.forEach((c) => c.classList.toggle('active', Number(c.dataset.autonomy) === state.activeAutonomy));
+  const auto = AUTONOMY_LEVELS[state.activeAutonomy] || AUTONOMY_LEVELS[2];
+  els.autonomyDetailBox.innerHTML = `
+    <strong>${escapeHtml(auto.name)}</strong>
+    <p class="muted" style="margin:0.35rem 0">${escapeHtml(auto.summary)}</p>
+    <small><strong>Permitido:</strong> ${escapeHtml(auto.allowed)}<br/><strong>Requiere aprobación:</strong> ${escapeHtml(auto.requiresApproval)}</small>
+  `;
+  els.agentMasterPromptPreview.textContent = buildAgentMasterPrompt(project, state.activeAutonomy);
+
+  els.agentManualSections.innerHTML = ASE_IA_MAN_01_SECTIONS
+    .map(
+      (s) => `
+      <article class="project-card">
+        <div class="badges"><span class="badge">${escapeHtml(s.level.toUpperCase())}</span></div>
+        <h3>${escapeHtml(s.chapter)}</h3>
+        <p class="muted" style="white-space:pre-line">${escapeHtml(s.content)}</p>
+      </article>
+    `,
+    )
+    .join('');
+}
+
+/* AUDITORÍAS ASE-AUD-01 (100 PTS) */
 function renderAuditControls() {
   if (!state.standard) return;
   els.auditProjectSelect.innerHTML = state.projects
@@ -471,12 +914,13 @@ function renderAuditControls() {
     state.selectedAuditProjectId = state.projects[0].id;
   }
 
-  els.auditCriteriaList.innerHTML = state.standard.auditCriteria
-    .map(
-      (c) => `
+  els.findingBlocker.innerHTML = `<option value="">Ninguno</option>` + CRITICAL_BLOCKERS.map((b) => `<option value="${escapeHtml(b)}">${escapeHtml(b)}</option>`).join('');
+
+  els.auditCriteriaList.innerHTML = AUDIT_CRITERIA.map(
+    (c) => `
       <div class="criterion-row" data-criterion="${escapeHtml(c.id)}" data-status="cumple">
         <div>
-          <strong>${c.number}. ${escapeHtml(c.title)}</strong>
+          <strong>${c.number}. ${escapeHtml(c.title)} (${c.maxPoints} pts)</strong>
           <div class="muted"><small>Pilar: ${escapeHtml(c.pillar)}${c.critical ? ' · CRÍTICO' : ''}</small></div>
         </div>
         <div class="segmented-pills" role="group" aria-label="Estado de ${escapeHtml(c.title)}">
@@ -486,13 +930,12 @@ function renderAuditControls() {
           <button type="button" class="seg-btn" data-val="na">N/A</button>
         </div>
         <div>
-          <input type="text" class="crit-evidence" placeholder="Evidencia verificable (ej. 14/14 tests OK, diff revisado)..." />
-          <input type="text" class="crit-notes" placeholder="Notas opcionales" style="margin-top:0.4rem" />
+          <input type="text" class="crit-evidence" placeholder="Evidencia verificable obligatoria..." />
+          <input type="text" class="crit-notes" placeholder="Observaciones / justificación N/A" style="margin-top:0.4rem" />
         </div>
       </div>
     `,
-    )
-    .join('');
+  ).join('');
 
   els.auditCriteriaList.querySelectorAll('.seg-btn').forEach((btn) => {
     btn.addEventListener('click', () => {
@@ -503,125 +946,129 @@ function renderAuditControls() {
     });
   });
 
-  els.auditCriteriaList.querySelectorAll('input').forEach((el) => {
-    el.addEventListener('input', updateLiveVerdict);
-  });
-
+  els.auditCriteriaList.querySelectorAll('input').forEach((el) => el.addEventListener('input', updateLiveVerdict));
   updateLiveVerdict();
   renderAuditProjectContext();
 }
 
 function collectAuditItems() {
-  return Array.from(els.auditCriteriaList.querySelectorAll('.criterion-row')).map((row) => ({
-    id: row.dataset.criterion,
-    status: row.dataset.status || 'cumple',
-    evidence: row.querySelector('.crit-evidence').value.trim(),
-    notes: row.querySelector('.crit-notes').value.trim(),
-  }));
+  return Array.from(els.auditCriteriaList.querySelectorAll('.criterion-row')).map((row) => {
+    const status = row.dataset.status || 'cumple';
+    const noteVal = row.querySelector('.crit-notes').value.trim();
+    return {
+      id: row.dataset.criterion,
+      status,
+      evidence: row.querySelector('.crit-evidence').value.trim(),
+      naJustification: status === 'na' ? noteVal : '',
+      notes: noteVal,
+    };
+  });
 }
 
 function updateLiveVerdict() {
-  if (!state.standard) return;
+  const project = state.projects.find((p) => p.id === els.auditProjectSelect.value);
   const rows = Array.from(els.auditCriteriaList.querySelectorAll('.criterion-row'));
   rows.forEach((row) => {
     const status = row.dataset.status || 'cumple';
     const ev = row.querySelector('.crit-evidence').value.trim();
-    const needsEv = (status === 'cumple' || status === 'observacion') && ev.length < 3;
-    row.classList.toggle('needs-evidence', needsEv);
+    row.classList.toggle('needs-evidence', (status === 'cumple' || status === 'observacion') && ev.length < 3);
   });
 
-  const evaluation = evaluateAuditVerdict(collectAuditItems());
-  const { verdict, score, summary } = evaluation;
+  const evaluation = evaluateAudit100(collectAuditItems(), project?.findings || []);
+  const { verdict, score, obtainedTotal, applicableMaxPoints, blockedByCritical } = evaluation;
   const radius = 44;
   const circumference = 2 * Math.PI * radius;
   const offset = circumference - (score / 100) * circumference;
-  const stroke = verdictColor(verdict);
 
   els.liveVerdictBox.innerHTML = `
     <div class="gauge-wrap">
       <svg class="gauge-svg" viewBox="0 0 112 112">
         <circle class="gauge-track" cx="56" cy="56" r="${radius}"></circle>
-        <circle class="gauge-progress" cx="56" cy="56" r="${radius}" stroke="${stroke}"
+        <circle class="gauge-progress" cx="56" cy="56" r="${radius}" stroke="${verdictColor(verdict)}"
           stroke-dasharray="${circumference}" stroke-dashoffset="${offset}"></circle>
       </svg>
       <div class="gauge-center">${score}%</div>
     </div>
     <span class="badge ${verdictBadgeClass(verdict)}">${escapeHtml(verdict)}</span>
-    <small class="muted">Cumple: ${summary.cumple} · Obs: ${summary.observacion} · Falla: ${summary.no_cumple} · Sin ev.: ${summary.missingEvidence}</small>
+    <small class="muted">${obtainedTotal} / ${applicableMaxPoints} pts aplicables${blockedByCritical ? ' · BLOQUEADO POR CRÍTICO' : ''}</small>
   `;
 }
 
-function renderAuditProjectContext() {
+async function renderAuditProjectContext() {
   const project = state.projects.find((p) => p.id === els.auditProjectSelect.value);
   if (!project) {
-    els.auditProjectSummary.textContent = 'Crea o selecciona un proyecto para auditar.';
-    els.auditHistoryList.innerHTML = '<p class="muted">Sin proyecto seleccionado.</p>';
+    els.auditProjectSummary.textContent = 'Crea o selecciona un proyecto.';
+    els.auditHistoryList.innerHTML = '';
     return;
   }
   state.selectedAuditProjectId = project.id;
-  els.auditProjectSummary.textContent = `Riesgo: ${project.riskLevel.toUpperCase()} · Docs exigidos: ${project.proportionality?.requiredDocs?.join(', ') || ''}`;
+  els.auditProjectSummary.textContent = `Riesgo: ${project.riskLevel.toUpperCase()} · Hallazgos abiertos: ${(project.findings || []).filter((f) => f.status !== 'cerrado').length}`;
+  updateLiveVerdict();
 
-  if (!project.audits || project.audits.length === 0) {
-    els.auditHistoryList.innerHTML = '<p class="muted">Este proyecto aún no tiene auditorías registradas.</p>';
-    return;
-  }
+  els.projectFindingsList.innerHTML = (project.findings || [])
+    .map(
+      (f) => `
+      <div class="audit-history-item">
+        <div>
+          <span class="badge ${f.severity === 'critico' ? 'badge-rechazado' : 'badge-observaciones'}">${escapeHtml(f.severity.toUpperCase())}</span>
+          <strong>${escapeHtml(f.title)}</strong>
+          <div class="muted"><small>Estado: ${escapeHtml(f.status)} ${f.blockerType ? `· Bloqueo: ${escapeHtml(f.blockerType)}` : ''}</small></div>
+        </div>
+        ${f.status !== 'cerrado' ? `<button type="button" class="btn btn-secondary btn-sm btn-close-finding" data-id="${escapeHtml(f.id)}">Cerrar</button>` : '<span class="badge badge-aprobado">Cerrado</span>'}
+      </div>
+    `,
+    )
+    .join('') || '<p class="muted">Sin hallazgos registrados en este proyecto.</p>';
 
-  els.auditHistoryList.innerHTML = project.audits
+  els.projectFindingsList.querySelectorAll('.btn-close-finding').forEach((btn) => {
+    btn.addEventListener('click', async () => {
+      try {
+        await api(`/api/projects/${encodeURIComponent(project.id)}/findings/${encodeURIComponent(btn.dataset.id)}`, {
+          method: 'PATCH',
+          body: JSON.stringify({ status: 'cerrado' }),
+        });
+        showAlert('Hallazgo cerrado.');
+        await refreshAll();
+      } catch (err) { showAlert(err.message, 'error'); }
+    });
+  });
+
+  els.projectActionsList.innerHTML = (project.correctiveActions || [])
+    .map((a) => `<div class="activity-item"><strong>${escapeHtml(a.description)}</strong> · Resp: ${escapeHtml(a.owner)} (${escapeHtml(a.status)})</div>`)
+    .join('') || '<p class="muted">Sin acciones correctivas.</p>';
+
+  try {
+    const { insights } = await api(`/api/projects/${encodeURIComponent(project.id)}/smart-insights`);
+    els.smartInsightsBox.innerHTML = `
+      <span class="eyebrow">Asistencia Inteligente (Propuesta IA — requiere aprobación)</span>
+      <p style="margin:0.35rem 0">${escapeHtml(insights.executiveSummary)}</p>
+      <small class="muted">${escapeHtml(insights.comparison)}</small>
+    `;
+  } catch { /* ignorar */ }
+
+  els.auditHistoryList.innerHTML = (project.audits || [])
     .map(
       (a) => `
       <div class="audit-history-item">
         <div>
           <span class="badge ${verdictBadgeClass(a.verdict)}">${escapeHtml(a.verdict)} (${a.score}%)</span>
           <strong>${escapeHtml(a.scope)}</strong>
-          <div class="muted"><small>Auditor: ${escapeHtml(a.auditor)} · ${escapeHtml(new Date(a.createdAt).toLocaleString())}</small></div>
+          <div class="muted"><small>Evaluador: ${escapeHtml(a.auditor)} · ${a.obtainedTotal ?? a.score}/${a.applicableMaxPoints ?? 100} pts · ${escapeHtml(new Date(a.createdAt).toLocaleString())}</small></div>
         </div>
-        <button type="button" class="btn btn-secondary btn-sm btn-download-report" data-project="${escapeHtml(project.id)}" data-audit="${escapeHtml(a.id)}">
-          Descargar Informe .md
-        </button>
+        <button type="button" class="btn btn-secondary btn-sm btn-download-report" data-project="${escapeHtml(project.id)}" data-audit="${escapeHtml(a.id)}">Informe .md</button>
       </div>
     `,
     )
-    .join('');
+    .join('') || '<p class="muted">Sin auditorías registradas.</p>';
 
   els.auditHistoryList.querySelectorAll('.btn-download-report').forEach((btn) => {
     btn.addEventListener('click', async () => {
       try {
         const md = await api(`/api/projects/${encodeURIComponent(btn.dataset.project)}/audits/${encodeURIComponent(btn.dataset.audit)}/report`);
         downloadMarkdown(`auditoria-${btn.dataset.audit}.md`, md);
-      } catch (err) {
-        showAlert(err.message, 'error');
-      }
+      } catch (err) { showAlert(err.message, 'error'); }
     });
   });
-}
-
-function renderStandardReference() {
-  if (!state.standard) return;
-  els.standardPillars.innerHTML = state.standard.pillars
-    .map(
-      (p) => `
-      <article class="project-card">
-        <div class="badges"><span class="badge">${escapeHtml(p.id)}</span></div>
-        <h3>${escapeHtml(p.name)}</h3>
-        <p class="muted">${escapeHtml(p.summary)}</p>
-      </article>
-    `,
-    )
-    .join('');
-
-  els.standardMatrix.innerHTML = Object.entries(state.standard.proportionalityMatrix)
-    .map(
-      ([level, info]) => `
-      <div class="project-card risk-${escapeHtml(level)}">
-        <div class="badges"><span class="badge badge-${escapeHtml(level)}">${escapeHtml(info.label)}</span></div>
-        <p class="muted">${escapeHtml(info.description)}</p>
-        <small><strong>Docs:</strong> ${escapeHtml(info.requiredDocs.join(', '))}</small>
-        <small><strong>Pruebas:</strong> ${escapeHtml(info.testing)}</small>
-        <small><strong>Revisión:</strong> ${escapeHtml(info.review)}</small>
-      </div>
-    `,
-    )
-    .join('');
 }
 
 function downloadMarkdown(filename, content) {
@@ -634,10 +1081,23 @@ function downloadMarkdown(filename, content) {
   URL.revokeObjectURL(url);
 }
 
-async function loadProjects() {
-  const { projects } = await api('/api/projects');
-  state.projects = projects;
+async function refreshAll() {
+  const [usersRes, stdsRes, projRes, dashRes] = await Promise.all([
+    api('/api/users'),
+    api('/api/standards'),
+    api('/api/projects'),
+    api('/api/dashboard'),
+  ]);
+  state.users = usersRes.users;
+  state.standards = stdsRes.standards;
+  state.projects = projRes.projects;
+  state.dashboard = dashRes;
+
+  renderUsersSelector();
+  renderDashboard();
   renderProjects();
+  renderStandardReader();
+  renderAgentPanel();
   renderAuditControls();
 }
 
@@ -645,252 +1105,272 @@ async function init() {
   try {
     await detectMode();
     state.standard = await api('/api/standard');
-    els.selectAppType.innerHTML = state.standard.appTypes
-      .map((t) => `<option value="${escapeHtml(t)}">${escapeHtml(t)}</option>`)
-      .join('');
-    els.selectDataClass.innerHTML = state.standard.dataClassifications
-      .map((d) => `<option value="${escapeHtml(d)}" ${d === 'Interno' ? 'selected' : ''}>${escapeHtml(d)}</option>`)
-      .join('');
-
+    els.selectAppType.innerHTML = state.standard.appTypes.map((t) => `<option value="${escapeHtml(t)}">${escapeHtml(t)}</option>`).join('');
+    els.selectDataClass.innerHTML = state.standard.dataClassifications.map((d) => `<option value="${escapeHtml(d)}" ${d === 'Interno' ? 'selected' : ''}>${escapeHtml(d)}</option>`).join('');
+    els.selectProjectStatus.innerHTML = PROJECT_STATUSES.map((s) => `<option value="${escapeHtml(s)}">${escapeHtml(s)}</option>`).join('');
     renderProportionalityPreview();
-    renderStandardReference();
-    await loadProjects();
+    await refreshAll();
   } catch (err) {
     showAlert(`Error al inicializar: ${err.message}`, 'error');
   }
 }
 
+/* EVENTOS */
 els.tabs.forEach((btn) => btn.addEventListener('click', () => switchTab(btn.dataset.tab)));
-els.btnToggleCreator.addEventListener('click', () => {
-  els.creatorCard.classList.toggle('hidden');
-  setWizardStep(1);
+els.dashGoStandard.addEventListener('click', () => switchTab('standard'));
+els.dashGoAudit.addEventListener('click', () => switchTab('audits'));
+
+els.activeUserSelect.addEventListener('change', async (e) => {
+  state.activeUserId = e.target.value;
+  const u = getActiveUser();
+  showAlert(`Sesión cambiada a ${u.name} (${u.role}).`);
+  await refreshAll();
 });
+
+els.btnOpenUsersModal.addEventListener('click', () => els.usersModal.classList.remove('hidden'));
+els.btnCloseUsers.addEventListener('click', () => els.usersModal.classList.add('hidden'));
+els.userCreateForm.addEventListener('submit', async (e) => {
+  e.preventDefault();
+  try {
+    await api('/api/users', {
+      method: 'POST',
+      body: JSON.stringify({
+        name: document.getElementById('new-user-name').value,
+        email: document.getElementById('new-user-email').value,
+        role: document.getElementById('new-user-role').value,
+      }),
+    });
+    els.userCreateForm.reset();
+    showAlert('Usuario creado.');
+    await refreshAll();
+  } catch (err) { showAlert(err.message, 'error'); }
+});
+
+els.btnToggleCreator.addEventListener('click', () => { els.creatorCard.classList.toggle('hidden'); setWizardStep(1); });
 els.btnCloseCreator.addEventListener('click', () => els.creatorCard.classList.add('hidden'));
-
 els.stepPills.forEach((pill) => pill.addEventListener('click', () => setWizardStep(Number(pill.dataset.step))));
-document.querySelectorAll('.btn-next-step').forEach((btn) =>
-  btn.addEventListener('click', () => setWizardStep(Number(btn.dataset.next))),
-);
-document.querySelectorAll('.btn-prev-step').forEach((btn) =>
-  btn.addEventListener('click', () => setWizardStep(Number(btn.dataset.prev))),
-);
+document.querySelectorAll('.btn-next-step').forEach((b) => b.addEventListener('click', () => setWizardStep(Number(b.dataset.next))));
+document.querySelectorAll('.btn-prev-step').forEach((b) => b.addEventListener('click', () => setWizardStep(Number(b.dataset.prev))));
 
-els.riskCards.forEach((card) => {
-  card.addEventListener('click', () => {
-    const risk = card.dataset.risk;
-    els.selectRiskLevel.value = risk;
-    els.riskCards.forEach((c) => c.classList.toggle('active', c === card));
-    renderProportionalityPreview();
-  });
-});
+els.riskCards.forEach((card) => card.addEventListener('click', () => {
+  els.selectRiskLevel.value = card.dataset.risk;
+  els.riskCards.forEach((c) => c.classList.toggle('active', c === card));
+  renderProportionalityPreview();
+}));
 
 els.btnFillTemplate.addEventListener('click', () => {
   const f = els.projectForm;
   f.elements.name.value = 'Asistente de Soporte IA';
   f.elements.description.value = 'Agente web para clasificar tickets de soporte técnico y sugerir respuestas verificadas.';
+  f.elements.owner.value = 'Diana Dev';
+  f.elements.platform.value = 'Web / Cloudflare';
   f.elements.stack.value = 'Node.js, Workers, Vectorize';
   f.elements.riskJustification.value = 'Procesa consultas internas de clientes y usa APIs de LLM.';
   f.elements.usesAI.checked = true;
-  f.elements.users.value = 'Agentes de soporte\nSupervisores';
-  f.elements.requirements.value = 'Clasificación automática de tickets\nHistorial auditable de respuestas';
-  f.elements.businessRules.value = 'No inventar políticas ni responder sin fuente verificada';
-  f.elements.acceptanceCriteria.value = 'Evals >= 90% de precisión\nPruebas de integración en verde';
-  f.elements.entities.value = 'Ticket\nRespuestaSugerida\nEvaluacion';
-  f.elements.securityControls.value = 'Mitigación de prompt injection\nValidación de entradas y lockfile';
-  showAlert('Plantilla de ejemplo cargada en el asistente.');
+  showAlert('Plantilla cargada.');
 });
 
-els.projectSearch.addEventListener('input', (e) => {
-  state.searchQuery = e.target.value;
+els.projectSearch.addEventListener('input', (e) => { state.searchQuery = e.target.value; renderProjects(); });
+els.riskFilterPills.forEach((p) => p.addEventListener('click', () => {
+  state.riskFilter = p.dataset.filter;
+  els.riskFilterPills.forEach((x) => x.classList.toggle('active', x === p));
   renderProjects();
-});
-
-els.riskFilterPills.forEach((pill) => {
-  pill.addEventListener('click', () => {
-    state.riskFilter = pill.dataset.filter;
-    els.riskFilterPills.forEach((p) => p.classList.toggle('active', p === pill));
-    renderProjects();
-  });
-});
-
-els.btnCloseDocs.addEventListener('click', () => els.docsModal.classList.add('hidden'));
-els.docsModal.addEventListener('click', (e) => {
-  if (e.target === els.docsModal) els.docsModal.classList.add('hidden');
-});
-document.addEventListener('keydown', (e) => {
-  if (e.key === 'Escape' && !els.docsModal.classList.contains('hidden')) {
-    els.docsModal.classList.add('hidden');
-  }
-});
-
-els.auditProjectSelect.addEventListener('change', renderAuditProjectContext);
-
-els.btnCopyDoc.addEventListener('click', async () => {
-  if (!state.activeDocs || !state.activeDocName) return;
-  await navigator.clipboard.writeText(state.activeDocs[state.activeDocName] || '');
-  showAlert(`Copiado ${state.activeDocName} al portapapeles.`);
-});
-
-els.btnDownloadDoc.addEventListener('click', () => {
-  if (!state.activeDocs || !state.activeDocName) return;
-  downloadMarkdown(state.activeDocName, state.activeDocs[state.activeDocName] || '');
-});
+}));
 
 els.projectForm.addEventListener('submit', async (e) => {
   e.preventDefault();
   const fd = new FormData(els.projectForm);
-  const payload = {
-    name: fd.get('name'),
-    description: fd.get('description'),
-    appType: fd.get('appType'),
-    dataClassification: fd.get('dataClassification'),
-    riskLevel: fd.get('riskLevel'),
-    stack: fd.get('stack'),
-    riskJustification: fd.get('riskJustification'),
-    usesAI: fd.get('usesAI') === 'on',
-    users: fd.get('users'),
-    requirements: fd.get('requirements'),
-    businessRules: fd.get('businessRules'),
-    acceptanceCriteria: fd.get('acceptanceCriteria'),
-    entities: fd.get('entities'),
-    securityControls: fd.get('securityControls'),
-  };
-
+  const payload = Object.fromEntries(fd.entries());
+  payload.usesAI = fd.get('usesAI') === 'on';
   try {
     const { project } = await api('/api/projects', { method: 'POST', body: JSON.stringify(payload) });
     els.projectForm.reset();
     els.creatorCard.classList.add('hidden');
-    showAlert(`App "${project.name}" creada con documentación ASE 1.2.`);
-    await loadProjects();
+    showAlert(`Proyecto "${project.name}" creado.`);
+    await refreshAll();
     await openDocsViewer(project.id);
-  } catch (err) {
-    showAlert(err.message, 'error');
-  }
+  } catch (err) { showAlert(err.message, 'error'); }
 });
+
+/* ESTÁNDAR & VERSIONES */
+els.standardSearch.addEventListener('input', (e) => { state.stdSearch = e.target.value; renderStandardReader(); });
+els.standardLevelFilter.forEach((p) => p.addEventListener('click', () => {
+  state.stdLevelFilter = p.dataset.level;
+  els.standardLevelFilter.forEach((x) => x.classList.toggle('active', x === p));
+  renderStandardReader();
+}));
+els.btnCopyStandard.addEventListener('click', async () => {
+  const txt = ASE_12_SECTIONS.map((s) => `## ${s.chapter} [${s.level}]\n${s.content}`).join('\n\n');
+  await navigator.clipboard.writeText(txt);
+  showAlert('Estándar ASE 1.2 copiado al portapapeles.');
+});
+els.btnDownloadStandard.addEventListener('click', () => {
+  const txt = ASE_12_SECTIONS.map((s) => `## ${s.chapter} [${s.level}]\n${s.content}`).join('\n\n');
+  downloadMarkdown('ASE-1.2-Estandar.md', `# Estándar ASE 1.2\n\n${txt}`);
+});
+els.versionDocSelect.addEventListener('change', renderVersionsList);
+els.btnNewStdVersion.addEventListener('click', () => els.versionModal.classList.remove('hidden'));
+els.btnCloseVersionModal.addEventListener('click', () => els.versionModal.classList.add('hidden'));
+els.newVersionForm.addEventListener('submit', async (e) => {
+  e.preventDefault();
+  try {
+    await api(`/api/standards/${encodeURIComponent(els.versionDocSelect.value)}/versions`, {
+      method: 'POST',
+      body: JSON.stringify({
+        versionNumber: document.getElementById('ver-number').value,
+        description: document.getElementById('ver-desc').value,
+        reason: document.getElementById('ver-reason').value,
+      }),
+    });
+    els.newVersionForm.reset();
+    els.versionModal.classList.add('hidden');
+    showAlert('Nueva versión borrador creada.');
+    await refreshAll();
+  } catch (err) { showAlert(err.message, 'error'); }
+});
+els.btnRunDiff.addEventListener('click', async () => {
+  try {
+    const res = await api(`/api/standard-versions/diff?from=${encodeURIComponent(els.diffFromSelect.value)}&to=${encodeURIComponent(els.diffToSelect.value)}`);
+    els.diffOutput.innerHTML = res.changes.length === 0
+      ? '<p class="muted">Sin diferencias entre las versiones seleccionadas.</p>'
+      : res.changes.map((c) => `<div class="diff-item"><strong>[${escapeHtml(c.type.toUpperCase())}]</strong> ${escapeHtml(c.chapter)}</div>`).join('');
+  } catch (err) { showAlert(err.message, 'error'); }
+});
+
+/* AGENTE IA */
+els.agentProjectSelect.addEventListener('change', renderAgentPanel);
+els.autonomyCards.forEach((c) => c.addEventListener('click', () => {
+  state.activeAutonomy = Number(c.dataset.autonomy);
+  renderAgentPanel();
+}));
+const copyPromptHandler = async () => {
+  await navigator.clipboard.writeText(els.agentMasterPromptPreview.textContent || '');
+  showAlert('Prompt del agente ASE 1.2 copiado.');
+};
+els.btnCopyMasterPrompt.addEventListener('click', copyPromptHandler);
+els.btnCopyMasterPrompt2.addEventListener('click', copyPromptHandler);
+els.btnSaveAgentConfig.addEventListener('click', async () => {
+  try {
+    await api(`/api/projects/${encodeURIComponent(els.agentProjectSelect.value)}/agent`, {
+      method: 'PUT',
+      body: JSON.stringify({ autonomyLevel: state.activeAutonomy }),
+    });
+    showAlert(`Autonomía Nivel ${state.activeAutonomy} guardada en el proyecto.`);
+    await refreshAll();
+  } catch (err) { showAlert(err.message, 'error'); }
+});
+
+/* AUDITORÍA */
+els.auditProjectSelect.addEventListener('change', renderAuditProjectContext);
+els.btnPrintPdf.addEventListener('click', () => window.print());
 
 els.auditForm.addEventListener('submit', async (e) => {
   e.preventDefault();
   const projectId = els.auditProjectSelect.value;
-  if (!projectId) {
-    showAlert('Selecciona un proyecto primero.', 'error');
-    return;
-  }
+  if (!projectId) return;
   const fd = new FormData(els.auditForm);
   const exReq = document.getElementById('ex-req').value.trim();
-  const exceptions = exReq
-    ? [{
-        requirement: exReq,
-        justification: document.getElementById('ex-just').value.trim(),
-        risk: document.getElementById('ex-risk').value.trim(),
-        owner: document.getElementById('ex-owner').value.trim(),
-        mitigation: document.getElementById('ex-mit').value.trim(),
-        expiresAt: document.getElementById('ex-exp').value,
-      }]
-    : [];
-
+  const exceptions = exReq ? [{
+    requirement: exReq,
+    justification: document.getElementById('ex-just').value.trim(),
+    risk: document.getElementById('ex-risk').value.trim(),
+    owner: document.getElementById('ex-owner').value.trim(),
+    mitigation: document.getElementById('ex-mit').value.trim(),
+    expiresAt: document.getElementById('ex-exp').value,
+  }] : [];
   try {
     const { audit } = await api(`/api/projects/${encodeURIComponent(projectId)}/audits`, {
       method: 'POST',
       body: JSON.stringify({
         auditor: fd.get('auditor'),
         scope: fd.get('scope'),
+        versionEvaluated: fd.get('versionEvaluated'),
         items: collectAuditItems(),
         exceptions,
       }),
     });
     showAlert(`Auditoría guardada: ${audit.verdict} (${audit.score}%).`);
-    await loadProjects();
-  } catch (err) {
-    showAlert(err.message, 'error');
-  }
+    await refreshAll();
+  } catch (err) { showAlert(err.message, 'error'); }
 });
 
-// TOUR GUIADO INTERACTIVO
+els.findingForm.addEventListener('submit', async (e) => {
+  e.preventDefault();
+  const projectId = els.auditProjectSelect.value;
+  try {
+    await api(`/api/projects/${encodeURIComponent(projectId)}/findings`, {
+      method: 'POST',
+      body: JSON.stringify({
+        title: document.getElementById('finding-title').value,
+        severity: document.getElementById('finding-severity').value,
+        blockerType: els.findingBlocker.value,
+        description: document.getElementById('finding-desc').value,
+      }),
+    });
+    els.findingForm.reset();
+    showAlert('Hallazgo registrado.');
+    await refreshAll();
+  } catch (err) { showAlert(err.message, 'error'); }
+});
+
+els.actionForm.addEventListener('submit', async (e) => {
+  e.preventDefault();
+  const projectId = els.auditProjectSelect.value;
+  try {
+    await api(`/api/projects/${encodeURIComponent(projectId)}/actions`, {
+      method: 'POST',
+      body: JSON.stringify({
+        description: document.getElementById('action-desc').value,
+        owner: document.getElementById('action-owner').value,
+      }),
+    });
+    els.actionForm.reset();
+    showAlert('Acción correctiva asignada.');
+    await refreshAll();
+  } catch (err) { showAlert(err.message, 'error'); }
+});
+
+/* MODALES DOCS & TOUR */
+els.btnCloseDocs.addEventListener('click', () => els.docsModal.classList.add('hidden'));
+els.btnCopyDoc.addEventListener('click', async () => {
+  if (!state.activeDocs || !state.activeDocName) return;
+  await navigator.clipboard.writeText(state.activeDocs[state.activeDocName] || '');
+  showAlert(`Copiado ${state.activeDocName}.`);
+});
+els.btnDownloadDoc.addEventListener('click', () => {
+  if (!state.activeDocs || !state.activeDocName) return;
+  downloadMarkdown(state.activeDocName, state.activeDocs[state.activeDocName] || '');
+});
+
 const TOUR_STEPS = [
-  {
-    tab: 'projects',
-    target: '#kpi-strip',
-    title: '1. Resumen y Estado del Workspace',
-    desc: 'Aquí ves cuántas apps tienes registradas, cuántas han sido auditadas, cuáles son de riesgo alto y cuántas usan IA o servidores MCP.',
-  },
-  {
-    tab: 'projects',
-    target: '#btn-toggle-creator',
-    title: '2. Asistente de Creación ASE 1.2',
-    desc: 'Haz clic en "Nueva App ASE 1.2" para abrir el asistente de 3 pasos. Puedes usar "Cargar ejemplo" para probar rápidamente cómo funciona.',
-  },
-  {
-    tab: 'projects',
-    target: '#projects-list',
-    title: '3. Documentación y Prompts Automáticos',
-    desc: 'En cada tarjeta puedes abrir "Docs y Prompt" para copiar o descargar los 6 entregables Markdown generados según el nivel de riesgo.',
-  },
-  {
-    tab: 'audits',
-    target: '#live-verdict-box',
-    title: '4. Auditoría QA y Veredicto en Vivo',
-    desc: 'Evalúa los 10 criterios de la Sección 11 adjuntando evidencia verificable. El Gauge SVG calcula automáticamente el puntaje y el veredicto.',
-  },
-  {
-    tab: 'standard',
-    target: '#standard-matrix',
-    title: '5. Estándar y Proporcionalidad',
-    desc: 'Consulta en cualquier momento los 8 pilares técnicos y qué documentos o pruebas aplican según el riesgo Bajo, Medio o Alto.',
-  },
+  { tab: 'dashboard', target: '#dashboard-kpis', title: '1. Panel Principal ASE 1.2', desc: 'Resumen ejecutivo de estándares, proyectos, agentes IA configurados y hallazgos críticos.' },
+  { tab: 'projects', target: '#btn-toggle-creator', title: '2. Creación y Proyectos', desc: 'Registra apps bajo ASE 1.2 con aislamiento de datos por proyecto.' },
+  { tab: 'standard', target: '#standard-sections-list', title: '3. Estándar ASE 1.2 y Versiones', desc: 'Consulta capítulos, busca reglas y gestiona versiones con historial y diff.' },
+  { tab: 'agent', target: '#btn-copy-master-prompt', title: '4. Manual del Agente IA', desc: 'Configura la autonomía (Nivel 1, 2 o 3) y copia el Prompt Maestro listo para usar.' },
+  { tab: 'audits', target: '#live-verdict-box', title: '5. Auditoría ASE-AUD-01 (100 pts)', desc: 'Evalúa las 10 dimensiones con evidencia real, hallazgos críticos y exportación PDF.' },
 ];
-
 let tourIndex = -1;
-
-function clearTourHighlight() {
+function renderTourStep(i) {
+  if (i < 0 || i >= TOUR_STEPS.length) { els.tourPopover.classList.add('hidden'); return; }
+  tourIndex = i;
+  const s = TOUR_STEPS[i];
+  switchTab(s.tab);
   document.querySelectorAll('.tour-highlight').forEach((el) => el.classList.remove('tour-highlight'));
-}
-
-function renderTourStep(index) {
-  if (index < 0 || index >= TOUR_STEPS.length) {
-    closeTour();
-    return;
-  }
-  tourIndex = index;
-  const step = TOUR_STEPS[tourIndex];
-  switchTab(step.tab);
-  clearTourHighlight();
-
-  const targetEl = document.querySelector(step.target);
-  if (targetEl) {
-    targetEl.classList.add('tour-highlight');
-    targetEl.scrollIntoView({ behavior: 'smooth', block: 'center' });
-  }
-
-  els.tourStepLabel.textContent = `Paso ${tourIndex + 1} de ${TOUR_STEPS.length}`;
-  els.tourTitle.textContent = step.title;
-  els.tourDesc.textContent = step.desc;
-  els.tourPrev.disabled = tourIndex === 0;
-  els.tourNext.textContent = tourIndex === TOUR_STEPS.length - 1 ? 'Finalizar ✓' : 'Siguiente →';
+  document.querySelector(s.target)?.classList.add('tour-highlight');
+  els.tourStepLabel.textContent = `Paso ${i + 1} de ${TOUR_STEPS.length}`;
+  els.tourTitle.textContent = s.title;
+  els.tourDesc.textContent = s.desc;
+  els.tourPrev.disabled = i === 0;
+  els.tourNext.textContent = i === TOUR_STEPS.length - 1 ? 'Finalizar ✓' : 'Siguiente →';
   els.tourPopover.classList.remove('hidden');
 }
-
-function closeTour() {
-  tourIndex = -1;
-  clearTourHighlight();
-  els.tourPopover.classList.add('hidden');
-}
-
 els.btnStartTour?.addEventListener('click', () => renderTourStep(0));
 els.btnStartTourHelp?.addEventListener('click', () => renderTourStep(0));
 els.tourPrev?.addEventListener('click', () => renderTourStep(tourIndex - 1));
-els.tourNext?.addEventListener('click', () => {
-  if (tourIndex >= TOUR_STEPS.length - 1) closeTour();
-  else renderTourStep(tourIndex + 1);
-});
-els.tourClose?.addEventListener('click', closeTour);
-
-els.helpGoCreate?.addEventListener('click', () => {
-  switchTab('projects');
-  els.creatorCard.classList.remove('hidden');
-  setWizardStep(1);
-  els.creatorCard.scrollIntoView({ behavior: 'smooth', block: 'start' });
-});
-els.helpGoProjects?.addEventListener('click', () => switchTab('projects'));
+els.tourNext?.addEventListener('click', () => (tourIndex >= TOUR_STEPS.length - 1 ? els.tourPopover.classList.add('hidden') : renderTourStep(tourIndex + 1)));
+els.tourClose?.addEventListener('click', () => { document.querySelectorAll('.tour-highlight').forEach((el) => el.classList.remove('tour-highlight')); els.tourPopover.classList.add('hidden'); });
+els.helpGoCreate?.addEventListener('click', () => { switchTab('projects'); els.creatorCard.classList.remove('hidden'); });
+els.helpGoAgent?.addEventListener('click', () => switchTab('agent'));
 els.helpGoAudit?.addEventListener('click', () => switchTab('audits'));
 
 init();

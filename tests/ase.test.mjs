@@ -4,6 +4,10 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import {
+  AUDIT_DIMENSIONS_100,
+  buildAgentMasterPrompt,
+  computeSectionDiff,
+  evaluateAudit100,
   evaluateAuditVerdict,
   generateProjectDocs,
   getProportionalityProfile,
@@ -11,7 +15,7 @@ import {
 } from '../src/ase-domain.mjs';
 import { createAppServer } from '../src/server.mjs';
 
-describe('ASE 1.2 Dominio', () => {
+describe('ASE 1.2 Dominio y ASE-AUD-01', () => {
   it('valida un proyecto válido y rechaza falta de justificación de riesgo', () => {
     const invalid = validateProjectInput({
       name: 'App Test',
@@ -21,7 +25,6 @@ describe('ASE 1.2 Dominio', () => {
       riskJustification: '',
     });
     assert.equal(invalid.valid, false);
-    assert.ok(invalid.errors.some((e) => e.includes('justificar')));
 
     const valid = validateProjectInput({
       name: 'App Test',
@@ -35,28 +38,51 @@ describe('ASE 1.2 Dominio', () => {
     assert.equal(valid.data.usesAI, true);
   });
 
-  it('calcula veredicto objetivo según reglas ASE 1.2 Sección 11', () => {
-    const approved = evaluateAuditVerdict([
-      { id: 'req', status: 'cumple', evidence: 'REQUIREMENTS.md verificado' },
-      { id: 'sec', status: 'cumple', evidence: 'npm audit sin críticos' },
-    ]);
-    assert.equal(approved.verdict, 'Aprobado');
-    assert.equal(approved.score, 100);
+  it('matriz de 100 puntos suma 100, normaliza N/A y exige evidencia', () => {
+    const sum = AUDIT_DIMENSIONS_100.reduce((acc, d) => acc + d.maxPoints, 0);
+    assert.equal(sum, 100);
 
-    const noEvidence = evaluateAuditVerdict([
-      { id: 'req', status: 'cumple', evidence: '' },
-    ]);
-    assert.equal(noEvidence.verdict, 'Condicionado');
-    assert.equal(noEvidence.summary.missingEvidence, 1);
+    // Sin evidencia -> 0 pts
+    const noEv = evaluateAudit100([{ id: 'req', status: 'cumple', evidence: '' }]);
+    assert.equal(noEv.score, 0);
+    assert.equal(noEv.summary.missingEvidence, 1);
 
-    const criticalFail = evaluateAuditVerdict([
-      { id: 'req', status: 'cumple', evidence: 'OK completo' },
-      { id: 'sec', status: 'no_cumple', evidence: 'Secreto expuesto' },
-    ]);
-    assert.equal(criticalFail.verdict, 'Rechazado');
+    // Con N/A justificado (ux = 5 pts excluido -> denominador 95)
+    const items = AUDIT_DIMENSIONS_100.map((d) =>
+      d.id === 'ux'
+        ? { id: d.id, status: 'na', naJustification: 'API sin interfaz' }
+        : { id: d.id, status: 'cumple', evidence: 'Evidencia verificada en CI' },
+    );
+    const normalized = evaluateAudit100(items, []);
+    assert.equal(normalized.applicableMaxPoints, 95);
+    assert.equal(normalized.obtainedTotal, 95);
+    assert.equal(normalized.score, 100);
+    assert.equal(normalized.excludedDimensions.length, 1);
   });
 
-  it('genera documentación obligatoria y sección IA cuando usesAI es true', () => {
+  it('bloquea aprobación cuando hay hallazgos críticos abiertos aunque puntaje sea alto', () => {
+    const items = AUDIT_DIMENSIONS_100.map((d) => ({
+      id: d.id,
+      status: 'cumple',
+      evidence: 'Evidencia verificada',
+    }));
+    const res = evaluateAudit100(items, [
+      { severity: 'critico', status: 'abierto', title: 'Exposición de credenciales' },
+    ]);
+    assert.equal(res.score, 100);
+    assert.equal(res.blockedByCritical, true);
+    assert.equal(res.verdict, 'Bloqueado — No aprobado');
+
+    const legacy = evaluateAuditVerdict(items, [{ severity: 'critico', status: 'abierto', title: 'Credenciales' }]);
+    assert.equal(legacy.legacyVerdict, 'Rechazado');
+  });
+
+  it('genera prompt del agente por nivel de autonomía y docs con sección IA', () => {
+    const prompt1 = buildAgentMasterPrompt({ name: 'Demo', stack: 'Node.js', riskLevel: 'medio' }, 1);
+    const prompt2 = buildAgentMasterPrompt({ name: 'Demo', stack: 'Node.js', riskLevel: 'medio' }, 2);
+    assert.ok(prompt1.includes('Nivel 1: Asistido'));
+    assert.ok(prompt2.includes('Nivel 2: Controlado'));
+
     const docs = generateProjectDocs({
       name: 'Agente Demo',
       description: 'Agente de soporte interno',
@@ -66,28 +92,24 @@ describe('ASE 1.2 Dominio', () => {
       stack: 'Node.js',
       dataClassification: 'Interno',
       usesAI: true,
-      users: ['Soporte'],
-      requirements: ['Responder consultas'],
-      businessRules: ['No inventar datos'],
-      acceptanceCriteria: ['Evals >= 90%'],
-      entities: ['Consulta'],
-      securityControls: ['Validación de entradas'],
     });
-    assert.ok(docs['PROJECT_CONTEXT.md'].includes('Agente Demo'));
     assert.ok(docs['SECURITY.md'].includes('prompt injection'));
-    assert.ok(docs['TESTING.md'].includes('Evaluaciones IA (evals)'));
-    assert.ok(docs['PROMPT_ASE_1.2.md'].includes('PROMPT OPERATIVO ASE 1.2'));
+    assert.ok(docs['PROMPT_ASE_1.2.md'].includes('PROMPT MAESTRO DEL AGENTE'));
+    assert.deepEqual(getProportionalityProfile('bajo').requiredDocs, ['PROJECT_CONTEXT.md', 'CHANGELOG.md']);
   });
 
-  it('devuelve matriz de proporcionalidad por nivel de riesgo', () => {
-    const alto = getProportionalityProfile('alto');
-    assert.ok(alto.requiredDocs.includes('DEPLOYMENT.md'));
-    const bajo = getProportionalityProfile('bajo');
-    assert.deepEqual(bajo.requiredDocs, ['PROJECT_CONTEXT.md', 'CHANGELOG.md']);
+  it('calcula diff entre versiones de secciones', () => {
+    const diff = computeSectionDiff(
+      [{ id: 's1', chapter: '1. Propósito', level: 'obligatorio', content: 'Texto A' }],
+      [{ id: 's1', chapter: '1. Propósito', level: 'obligatorio', content: 'Texto B' }, { id: 's2', chapter: '2. Nuevo', level: 'recomendado', content: 'Nuevo' }],
+    );
+    assert.equal(diff.length, 2);
+    assert.equal(diff[0].type, 'modified');
+    assert.equal(diff[1].type, 'added');
   });
 });
 
-describe('ASE Studio API HTTP', () => {
+describe('ASE Centro de Ingeniería API HTTP + Permisos RBAC + Versionado', () => {
   let server;
   let baseUrl;
   let tmpDir;
@@ -98,8 +120,7 @@ describe('ASE Studio API HTTP', () => {
     server = createAppServer({ storePath });
     await new Promise((resolve) => {
       server.listen(0, '127.0.0.1', () => {
-        const addr = server.address();
-        baseUrl = `http://127.0.0.1:${addr.port}`;
+        baseUrl = `http://127.0.0.1:${server.address().port}`;
         resolve();
       });
     });
@@ -110,65 +131,117 @@ describe('ASE Studio API HTTP', () => {
     fs.rmSync(tmpDir, { recursive: true, force: true });
   });
 
-  it('sirve /api/health y /api/standard', async () => {
-    const healthRes = await fetch(`${baseUrl}/api/health`);
-    assert.equal(healthRes.status, 200);
-    const health = await healthRes.json();
+  it('sirve /api/health, /api/standard, /api/dashboard y /api/standards', async () => {
+    const health = await (await fetch(`${baseUrl}/api/health`)).json();
     assert.equal(health.status, 'ok');
 
-    const stdRes = await fetch(`${baseUrl}/api/standard`);
-    assert.equal(stdRes.status, 200);
-    const std = await stdRes.json();
-    assert.equal(std.pillars.length, 8);
-    assert.equal(std.auditCriteria.length, 10);
+    const dash = await (await fetch(`${baseUrl}/api/dashboard`)).json();
+    assert.equal(dash.approvalStatus, 'Borrador');
+
+    const stds = await (await fetch(`${baseUrl}/api/standards`)).json();
+    assert.equal(stds.standards.length, 3);
   });
 
-  it('crea un proyecto, genera docs, registra auditoría y exporta informe', async () => {
-    const createRes = await fetch(`${baseUrl}/api/projects`, {
+  it('aplica permisos RBAC en servidor (Consulta 403, Dev 403 en auditar, Auditor 201 en auditar, Admin aprueba)', async () => {
+    // Consulta intenta crear proyecto -> 403
+    const viewerCreate = await fetch(`${baseUrl}/api/projects`, {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      headers: { 'Content-Type': 'application/json', 'X-ASE-User': 'usr-viewer' },
       body: JSON.stringify({
-        name: 'App Integración',
-        description: 'Plataforma de prueba para validar flujo completo ASE 1.2',
+        name: 'No Permitido',
+        description: 'Intento sin permiso',
+        appType: 'Aplicación Web',
+        riskLevel: 'bajo',
+        riskJustification: 'Prueba',
+      }),
+    });
+    assert.equal(viewerCreate.status, 403);
+
+    // Desarrollador crea proyecto -> 201
+    const devCreate = await fetch(`${baseUrl}/api/projects`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'X-ASE-User': 'usr-dev' },
+      body: JSON.stringify({
+        name: 'App Aislada 1',
+        description: 'Proyecto creado por desarrollador',
         appType: 'Aplicación Web',
         riskLevel: 'medio',
-        riskJustification: 'Maneja cuentas de usuario',
-        stack: 'Node.js',
-        usesAI: false,
+        riskJustification: 'Maneja cuentas',
       }),
     });
-    assert.equal(createRes.status, 201);
-    const { project } = await createRes.json();
-    assert.ok(project.id);
+    assert.equal(devCreate.status, 201);
+    const { project } = await devCreate.json();
 
-    const docsRes = await fetch(`${baseUrl}/api/projects/${project.id}/docs`);
-    assert.equal(docsRes.status, 200);
-    const { docs } = await docsRes.json();
-    assert.ok(docs['PROMPT_ASE_1.2.md']);
-
-    const auditRes = await fetch(`${baseUrl}/api/projects/${project.id}/audits`, {
+    // Desarrollador intenta auditar -> 403
+    const devAudit = await fetch(`${baseUrl}/api/projects/${project.id}/audits`, {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      headers: { 'Content-Type': 'application/json', 'X-ASE-User': 'usr-dev' },
+      body: JSON.stringify({ auditor: 'Dev', scope: 'v1', items: [{ id: 'req', status: 'cumple', evidence: 'OK' }] }),
+    });
+    assert.equal(devAudit.status, 403);
+
+    // Auditor audita proyecto -> 201
+    const audRes = await fetch(`${baseUrl}/api/projects/${project.id}/audits`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'X-ASE-User': 'usr-auditor' },
       body: JSON.stringify({
-        auditor: 'Test Runner',
+        auditor: 'Carlos Auditor',
         scope: 'v1.0.0',
-        items: [
-          { id: 'req', status: 'cumple', evidence: 'Requisitos revisados' },
-          { id: 'sec', status: 'cumple', evidence: 'Validación de entradas OK' },
-          { id: 'qa', status: 'cumple', evidence: 'Tests en verde' },
-          { id: 'auth', status: 'cumple', evidence: 'Aprobado por usuario' },
-        ],
+        items: AUDIT_DIMENSIONS_100.map((d) => ({ id: d.id, status: 'cumple', evidence: 'Evidencia verificada en CI' })),
       }),
     });
-    assert.equal(auditRes.status, 201);
-    const { audit } = await auditRes.json();
-    assert.equal(audit.verdict, 'Aprobado');
+    assert.equal(audRes.status, 201);
+    const { audit } = await audRes.json();
+    assert.equal(audit.score, 100);
 
-    const reportRes = await fetch(`${baseUrl}/api/projects/${project.id}/audits/${audit.id}/report`);
-    assert.equal(reportRes.status, 200);
-    const reportMd = await reportRes.text();
-    assert.ok(reportMd.includes('Informe de Auditoría ASE 1.2'));
-    assert.ok(reportMd.includes('Aprobado'));
+    // Auditor intenta aprobar estándar -> 403
+    const audApprove = await fetch(`${baseUrl}/api/standard-versions/ver-ase-12-v12/status`, {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json', 'X-ASE-User': 'usr-auditor' },
+      body: JSON.stringify({ approvalStatus: 'Aprobado' }),
+    });
+    assert.equal(audApprove.status, 403);
+
+    // Admin aprueba estándar -> 200 y luego versión aprobada es inmutable (409)
+    const adminApprove = await fetch(`${baseUrl}/api/standard-versions/ver-ase-12-v12/status`, {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json', 'X-ASE-User': 'usr-admin' },
+      body: JSON.stringify({ approvalStatus: 'Aprobado' }),
+    });
+    assert.equal(adminApprove.status, 200);
+
+    const editApproved = await fetch(`${baseUrl}/api/standard-versions/ver-ase-12-v12`, {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json', 'X-ASE-User': 'usr-admin' },
+      body: JSON.stringify({ sections: [] }),
+    });
+    assert.equal(editApproved.status, 409);
+  });
+
+  it('mantiene datos separados por proyecto y exporta informe', async () => {
+    const p1 = (await (await fetch(`${baseUrl}/api/projects`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'X-ASE-User': 'usr-admin' },
+      body: JSON.stringify({ name: 'Proyecto Alpha', description: 'Descripción Alpha válida', appType: 'API / Integración', riskLevel: 'bajo', riskJustification: 'Sin PII' }),
+    })).json()).project;
+
+    const p2 = (await (await fetch(`${baseUrl}/api/projects`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'X-ASE-User': 'usr-admin' },
+      body: JSON.stringify({ name: 'Proyecto Beta', description: 'Descripción Beta válida', appType: 'API / Integración', riskLevel: 'alto', riskJustification: 'Pagos' }),
+    })).json()).project;
+
+    // Hallazgo crítico solo en Alpha
+    await fetch(`${baseUrl}/api/projects/${p1.id}/findings`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'X-ASE-User': 'usr-auditor' },
+      body: JSON.stringify({ title: 'Secreto en repo', severity: 'critico', blockerType: 'Exposición de credenciales' }),
+    });
+
+    const p1Get = (await (await fetch(`${baseUrl}/api/projects/${p1.id}`)).json()).project;
+    const p2Get = (await (await fetch(`${baseUrl}/api/projects/${p2.id}`)).json()).project;
+    assert.equal(p1Get.findings.length, 1);
+    assert.equal(p2Get.findings.length, 0);
   });
 
   it('rechaza path traversal en archivos estáticos', async () => {

@@ -1,7 +1,31 @@
 /**
  * Dominio central de ASE 1.2: reglas de negocio, matriz de proporcionalidad,
- * evaluación objetiva de auditorías y generación de documentación.
+ * evaluación objetiva ASE-AUD-01 (100 pts + N/A + críticos), diff de versiones
+ * y funciones inteligentes asistidas.
  */
+import {
+  ASE_12_SECTIONS,
+  ASE_AUD_01_SECTIONS,
+  ASE_IA_MAN_01_SECTIONS,
+  AUDIT_DIMENSIONS_100,
+  AUTONOMY_LEVELS,
+  CRITICAL_BLOCKERS,
+  INITIAL_STANDARDS,
+  INITIAL_STANDARD_VERSIONS,
+  buildAgentMasterPrompt,
+} from './ase-standards-data.mjs';
+
+export {
+  ASE_12_SECTIONS,
+  ASE_AUD_01_SECTIONS,
+  ASE_IA_MAN_01_SECTIONS,
+  AUDIT_DIMENSIONS_100,
+  AUTONOMY_LEVELS,
+  CRITICAL_BLOCKERS,
+  INITIAL_STANDARDS,
+  INITIAL_STANDARD_VERSIONS,
+  buildAgentMasterPrompt,
+};
 
 export const RISK_LEVELS = /** @type {const} */ (['bajo', 'medio', 'alto']);
 
@@ -18,6 +42,44 @@ export const APP_TYPES = [
 
 export const DATA_CLASSIFICATIONS = ['Público', 'Interno', 'Confidencial', 'Restringido'];
 
+export const PROJECT_STATUSES = ['En diseño', 'En desarrollo', 'En revisión', 'Aprobado', 'En producción'];
+
+export const VERSION_STATUSES = ['Borrador', 'En revisión', 'Aprobado', 'Obsoleto'];
+
+export const ROLES_PERMISSIONS = {
+  Administrador: {
+    label: 'Administrador',
+    permissions: [
+      'standards:read', 'standards:create_version', 'standards:approve',
+      'users:manage', 'projects:read_all', 'projects:write',
+      'agent:configure', 'audits:read',
+    ],
+  },
+  Auditor: {
+    label: 'Auditor',
+    permissions: [
+      'standards:read', 'projects:read_all', 'audits:create',
+      'audits:read', 'findings:create', 'findings:update', 'reports:export',
+    ],
+  },
+  Desarrollador: {
+    label: 'Desarrollador',
+    permissions: [
+      'standards:read', 'projects:read_assigned', 'projects:write',
+      'agent:configure', 'findings:read', 'actions:update', 'audits:read',
+    ],
+  },
+  Consulta: {
+    label: 'Consulta',
+    permissions: ['standards:read', 'projects:read_assigned', 'audits:read', 'reports:export'],
+  },
+};
+
+export function hasPermission(role, permission) {
+  const def = ROLES_PERMISSIONS[role];
+  return Boolean(def && def.permissions.includes(permission));
+}
+
 export const PILLARS = [
   { id: 'ASE-PROD', name: 'Ingeniería y producto', summary: 'Problema, usuarios, requisitos, reglas de negocio y criterios de aceptación.' },
   { id: 'ASE-ARCH', name: 'Arquitectura y diseño', summary: 'Selección tecnológica justificada, modularidad, contratos y gestión de errores.' },
@@ -29,18 +91,7 @@ export const PILLARS = [
   { id: 'ASE-OPS', name: 'Operaciones y evolución', summary: 'Versionado, Conventional Commits, monitoreo, respaldos y reversión probada.' },
 ];
 
-export const AUDIT_CRITERIA = [
-  { id: 'req', number: 1, title: 'Cumplimiento de requisitos', pillar: 'ASE-PROD', critical: false },
-  { id: 'arch', number: 2, title: 'Arquitectura y diseño', pillar: 'ASE-ARCH', critical: false },
-  { id: 'code', number: 3, title: 'Calidad del código', pillar: 'ASE-CC', critical: false },
-  { id: 'eff', number: 4, title: 'Eficiencia y costos', pillar: 'ASE-EC', critical: false },
-  { id: 'sec', number: 5, title: 'Seguridad y privacidad', pillar: 'ASE-SEC', critical: true },
-  { id: 'qa', number: 6, title: 'Pruebas y evidencias', pillar: 'ASE-QA', critical: true },
-  { id: 'ux', number: 7, title: 'Experiencia de usuario y accesibilidad', pillar: 'ASE-UX', critical: false },
-  { id: 'docs', number: 8, title: 'Documentación y trazabilidad', pillar: 'ASE-PROD', critical: false },
-  { id: 'ops', number: 9, title: 'Operaciones y recuperación', pillar: 'ASE-OPS', critical: false },
-  { id: 'auth', number: 10, title: 'Cumplimiento de autorizaciones', pillar: 'ASE-IA', critical: true },
-];
+export const AUDIT_CRITERIA = AUDIT_DIMENSIONS_100;
 
 export const PROPORTIONALITY_MATRIX = {
   bajo: {
@@ -72,19 +123,11 @@ export const PROPORTIONALITY_MATRIX = {
   },
 };
 
-/**
- * Devuelve el perfil de proporcionalidad para un nivel de riesgo dado.
- * @param {string} riskLevel
- */
 export function getProportionalityProfile(riskLevel) {
   const key = String(riskLevel || '').toLowerCase();
   return PROPORTIONALITY_MATRIX[key] || PROPORTIONALITY_MATRIX.medio;
 }
 
-/**
- * Valida y normaliza la entrada para crear o actualizar un proyecto ASE 1.2.
- * @param {Record<string, unknown>} input
- */
 export function validateProjectInput(input) {
   const errors = [];
   const name = typeof input?.name === 'string' ? input.name.trim() : '';
@@ -93,6 +136,11 @@ export function validateProjectInput(input) {
   const riskLevel = typeof input?.riskLevel === 'string' ? input.riskLevel.trim().toLowerCase() : '';
   const riskJustification = typeof input?.riskJustification === 'string' ? input.riskJustification.trim() : '';
   const stack = typeof input?.stack === 'string' ? input.stack.trim() : '';
+  const owner = typeof input?.owner === 'string' ? input.owner.trim() : '';
+  const platform = typeof input?.platform === 'string' ? input.platform.trim() : '';
+  const repository = typeof input?.repository === 'string' ? input.repository.trim() : '';
+  const version = typeof input?.version === 'string' ? input.version.trim() : '';
+  const status = typeof input?.status === 'string' ? input.status.trim() : 'En diseño';
   const dataClassification = typeof input?.dataClassification === 'string' ? input.dataClassification.trim() : 'Interno';
 
   if (name.length < 3 || name.length > 100) {
@@ -128,6 +176,11 @@ export function validateProjectInput(input) {
       riskLevel,
       riskJustification,
       stack: stack || 'Por definir',
+      owner: owner || 'Equipo de Ingeniería',
+      platform: platform || 'Web',
+      repository,
+      version: version || '1.0.0',
+      status: PROJECT_STATUSES.includes(status) ? status : 'En diseño',
       dataClassification: DATA_CLASSIFICATIONS.includes(dataClassification) ? dataClassification : 'Interno',
       users: normalizeList(input?.users),
       requirements: normalizeList(input?.requirements),
@@ -141,106 +194,171 @@ export function validateProjectInput(input) {
 }
 
 /**
- * Evalúa objetivamente el veredicto de una auditoría ASE 1.2.
- * Reglas:
- * - Cualquier criterio crítico en "no_cumple" -> Rechazado.
- * - Cualquier criterio "cumple" sin evidencia verificable -> Rechazado (o Condicionado si no es crítico, pero ASE 1.2 Sec. 11 prohíbe aprobar sin evidencia).
- * - Cualquier criterio en "no_cumple" (no crítico) o falta de evidencia -> Condicionado.
- * - Cualquier criterio en "observacion" (sin "no_cumple") -> Aprobado con observaciones.
- * - Todos los criterios aplicables en "cumple" con evidencia -> Aprobado.
- * @param {Array<{id: string, status: string, evidence?: string, notes?: string}>} items
+ * Clasifica la puntuación normalizada (0-100) según ASE-AUD-01.
+ * @param {number} score
  */
-export function evaluateAuditVerdict(items) {
-  if (!Array.isArray(items) || items.length === 0) {
-    return {
-      verdict: 'Rechazado',
-      score: 0,
-      reasons: ['No se han evaluado criterios de auditoría.'],
-      summary: { cumple: 0, observacion: 0, no_cumple: 0, na: 0, missingEvidence: 0 },
-    };
-  }
-
-  const criteriaById = new Map(AUDIT_CRITERIA.map((c) => [c.id, c]));
-  const summary = { cumple: 0, observacion: 0, no_cumple: 0, na: 0, missingEvidence: 0 };
-  const reasons = [];
-  let hasCriticalFail = false;
-
-  for (const item of items) {
-    const meta = criteriaById.get(item.id);
-    const title = meta ? meta.title : item.id;
-    const status = item.status;
-    const hasEvidence = typeof item.evidence === 'string' && item.evidence.trim().length >= 3;
-
-    if (status === 'cumple') {
-      summary.cumple += 1;
-      if (!hasEvidence) {
-        summary.missingEvidence += 1;
-        reasons.push(`"${title}" marcado como Cumple sin evidencia verificable.`);
-      }
-    } else if (status === 'observacion') {
-      summary.observacion += 1;
-      if (!hasEvidence) {
-        summary.missingEvidence += 1;
-        reasons.push(`"${title}" tiene observación sin evidencia de respaldo.`);
-      }
-    } else if (status === 'no_cumple') {
-      summary.no_cumple += 1;
-      if (meta?.critical) {
-        hasCriticalFail = true;
-        reasons.push(`Fallo crítico en "${title}" (${meta.pillar}).`);
-      } else {
-        reasons.push(`Incumplimiento en "${title}".`);
-      }
-    } else {
-      summary.na += 1;
-    }
-  }
-
-  const applicable = summary.cumple + summary.observacion + summary.no_cumple;
-  const weightedPoints = summary.cumple * 1 + summary.observacion * 0.7;
-  const score = applicable > 0 ? Math.round((weightedPoints / applicable) * 100) : 0;
-
-  let verdict = 'Aprobado';
-  if (applicable === 0) {
-    verdict = 'Rechazado';
-    reasons.push('Todos los criterios fueron marcados como N/A.');
-  } else if (hasCriticalFail) {
-    verdict = 'Rechazado';
-  } else if (summary.no_cumple > 0 || summary.missingEvidence > 0) {
-    verdict = 'Condicionado';
-  } else if (summary.observacion > 0) {
-    verdict = 'Aprobado con observaciones';
-  }
-
-  return { verdict, score, reasons, summary };
+export function classifyScoreRange(score) {
+  if (score >= 90) return 'Cumplimiento alto';
+  if (score >= 80) return 'Cumplimiento satisfactorio';
+  if (score >= 70) return 'Cumplimiento condicionado';
+  if (score >= 60) return 'Cumplimiento insuficiente';
+  return 'No aprobado';
 }
 
 /**
- * Valida la entrada de una auditoría antes de guardarla.
- * @param {Record<string, unknown>} input
+ * Evalúa una auditoría bajo la matriz de 100 puntos de ASE-AUD-01.
+ * - No otorga puntos si falta evidencia verificable.
+ * - Normaliza sobre puntos aplicables cuando hay dimensiones en N/A justificadas.
+ * - Bloquea aprobación si existen hallazgos críticos abiertos.
+ * @param {Array<{id: string, status?: string, obtainedPoints?: number, evidence?: string, naJustification?: string, findings?: string, recommendations?: string, notes?: string}>} items
+ * @param {Array<{severity?: string, status?: string, title?: string, blockerType?: string}>} [findings]
  */
+export function evaluateAudit100(items, findings = []) {
+  if (!Array.isArray(items) || items.length === 0) {
+    return {
+      verdict: 'No aprobado',
+      classification: 'No aprobado',
+      blockedByCritical: false,
+      criticalBlockers: [],
+      score: 0,
+      obtainedTotal: 0,
+      applicableMaxPoints: 0,
+      excludedDimensions: [],
+      reasons: ['No se han evaluado dimensiones de auditoría.'],
+      summary: { cumple: 0, observacion: 0, no_cumple: 0, na: 0, missingEvidence: 0 },
+      dimensions: [],
+    };
+  }
+
+  const dimMap = new Map(AUDIT_DIMENSIONS_100.map((d) => [d.id, d]));
+  const summary = { cumple: 0, observacion: 0, no_cumple: 0, na: 0, missingEvidence: 0 };
+  const reasons = [];
+  const excludedDimensions = [];
+  const evaluatedDimensions = [];
+
+  let obtainedTotal = 0;
+  let applicableMaxPoints = 0;
+
+  for (const item of items) {
+    const meta = dimMap.get(item.id);
+    const maxPts = meta ? meta.maxPoints : 10;
+    const title = meta ? meta.title : item.id;
+    const status = item.status || 'cumple';
+    const evidence = typeof item.evidence === 'string' ? item.evidence.trim() : '';
+    const hasEvidence = evidence.length >= 3;
+    const naJust = typeof item.naJustification === 'string' ? item.naJustification.trim() : '';
+
+    if (status === 'na') {
+      summary.na += 1;
+      excludedDimensions.push({ id: item.id, title, maxPoints: maxPts, justification: naJust || 'Sin justificación' });
+      if (!naJust) {
+        reasons.push(`"${title}" marcada como N/A sin justificación obligatoria.`);
+      }
+      evaluatedDimensions.push({ ...item, title, maxPoints: maxPts, awardedPoints: 0 });
+      continue;
+    }
+
+    applicableMaxPoints += maxPts;
+    let awarded = 0;
+
+    if (typeof item.obtainedPoints === 'number' && !Number.isNaN(item.obtainedPoints)) {
+      awarded = Math.max(0, Math.min(maxPts, item.obtainedPoints));
+    } else if (status === 'cumple') {
+      awarded = maxPts;
+    } else if (status === 'observacion') {
+      awarded = Math.round(maxPts * 0.7 * 10) / 10;
+    } else {
+      awarded = 0;
+    }
+
+    if (status === 'cumple') summary.cumple += 1;
+    else if (status === 'observacion') summary.observacion += 1;
+    else if (status === 'no_cumple') summary.no_cumple += 1;
+
+    if ((status === 'cumple' || status === 'observacion' || awarded > 0) && !hasEvidence) {
+      summary.missingEvidence += 1;
+      awarded = 0; // Regla ASE-AUD-01: cero puntos sin evidencia verificable
+      reasons.push(`"${title}": 0 pts otorgados porque falta evidencia verificable.`);
+    }
+
+    obtainedTotal += awarded;
+    evaluatedDimensions.push({ ...item, title, maxPoints: maxPts, awardedPoints: awarded });
+  }
+
+  const normalizedScore = applicableMaxPoints > 0 ? Math.round((obtainedTotal / applicableMaxPoints) * 100) : 0;
+  const openCriticals = (Array.isArray(findings) ? findings : []).filter(
+    (f) => String(f?.severity).toLowerCase() === 'critico' && String(f?.status || 'abierto').toLowerCase() !== 'cerrado',
+  );
+  const hasCriticalDimFail = evaluatedDimensions.some((d) => dimMap.get(d.id)?.critical && d.status === 'no_cumple');
+  const blockedByCritical = openCriticals.length > 0 || hasCriticalDimFail;
+
+  let classification = classifyScoreRange(normalizedScore);
+  let verdict = classification;
+
+  if (applicableMaxPoints === 0) {
+    classification = 'No aprobado';
+    verdict = 'No aprobado';
+    reasons.push('Todas las dimensiones fueron marcadas como N/A.');
+  } else if (blockedByCritical) {
+    verdict = 'Bloqueado — No aprobado';
+    reasons.push('Aprobación bloqueada por hallazgos críticos abiertos o fallo en dimensión crítica.');
+  } else if (summary.missingEvidence > 0 && normalizedScore >= 80) {
+    verdict = 'Cumplimiento condicionado';
+  }
+
+  return {
+    verdict,
+    classification,
+    blockedByCritical,
+    criticalBlockers: openCriticals.map((c) => c.title || c.blockerType || 'Hallazgo crítico abierto'),
+    score: normalizedScore,
+    obtainedTotal: Math.round(obtainedTotal * 10) / 10,
+    applicableMaxPoints,
+    excludedDimensions,
+    reasons,
+    summary,
+    dimensions: evaluatedDimensions,
+  };
+}
+
+/**
+ * Compatibilidad con evaluaciones simples previas (devuelve veredicto clásico + métricas).
+ */
+export function evaluateAuditVerdict(items, findings = []) {
+  const res = evaluateAudit100(items, findings);
+  let legacyVerdict = 'Aprobado';
+  if (res.blockedByCritical || res.applicableMaxPoints === 0 || res.score < 60) {
+    legacyVerdict = 'Rechazado';
+  } else if (res.summary.no_cumple > 0 || res.summary.missingEvidence > 0 || res.score < 80) {
+    legacyVerdict = 'Condicionado';
+  } else if (res.summary.observacion > 0 || res.score < 90) {
+    legacyVerdict = 'Aprobado con observaciones';
+  }
+  return { ...res, legacyVerdict };
+}
+
 export function validateAuditInput(input) {
   const errors = [];
   const auditor = typeof input?.auditor === 'string' ? input.auditor.trim() : '';
   const scope = typeof input?.scope === 'string' ? input.scope.trim() : '';
+  const versionEvaluated = typeof input?.versionEvaluated === 'string' ? input.versionEvaluated.trim() : '1.0.0';
   const rawItems = Array.isArray(input?.items) ? input.items : [];
   const exceptions = Array.isArray(input?.exceptions) ? input.exceptions : [];
+  const findings = Array.isArray(input?.findings) ? input.findings : [];
 
-  if (auditor.length < 2) {
-    errors.push('Debe indicar el nombre o rol del auditor.');
-  }
-  if (scope.length < 3) {
-    errors.push('Debe especificar el alcance auditado (ej. versión, módulo o entrega).');
-  }
-  if (rawItems.length === 0) {
-    errors.push('Debe incluir al menos un criterio evaluado.');
-  }
+  if (auditor.length < 2) errors.push('Debe indicar el nombre o rol del auditor.');
+  if (scope.length < 3) errors.push('Debe especificar el alcance auditado.');
+  if (rawItems.length === 0) errors.push('Debe incluir al menos una dimensión evaluada.');
 
   const allowedStatuses = new Set(['cumple', 'observacion', 'no_cumple', 'na']);
   const items = rawItems.map((item) => ({
     id: String(item?.id || ''),
     status: allowedStatuses.has(item?.status) ? item.status : 'na',
+    obtainedPoints: typeof item?.obtainedPoints === 'number' ? item.obtainedPoints : undefined,
     evidence: typeof item?.evidence === 'string' ? item.evidence.trim() : '',
+    naJustification: typeof item?.naJustification === 'string' ? item.naJustification.trim() : '',
+    findings: typeof item?.findings === 'string' ? item.findings.trim() : '',
+    recommendations: typeof item?.recommendations === 'string' ? item.recommendations.trim() : '',
     notes: typeof item?.notes === 'string' ? item.notes.trim() : '',
   }));
 
@@ -255,7 +373,7 @@ export function validateAuditInput(input) {
       expiresAt: String(ex.expiresAt || '').trim(),
     }));
 
-  const evaluation = evaluateAuditVerdict(items);
+  const evaluation = evaluateAudit100(items, findings);
 
   return {
     valid: errors.length === 0,
@@ -263,6 +381,7 @@ export function validateAuditInput(input) {
     data: {
       auditor,
       scope,
+      versionEvaluated,
       items,
       exceptions: normalizedExceptions,
       ...evaluation,
@@ -271,9 +390,94 @@ export function validateAuditInput(input) {
 }
 
 /**
- * Genera el paquete de documentación obligatoria ASE 1.2 para un proyecto.
- * @param {Record<string, any>} project
+ * Calcula un diff legible línea a línea entre dos versiones de un estándar.
  */
+export function computeSectionDiff(oldSections = [], newSections = []) {
+  const oldMap = new Map(oldSections.map((s) => [s.id, s]));
+  const newMap = new Map(newSections.map((s) => [s.id, s]));
+  const changes = [];
+
+  for (const [id, sec] of newMap) {
+    const prev = oldMap.get(id);
+    if (!prev) {
+      changes.push({ type: 'added', id, chapter: sec.chapter, detail: sec.content });
+    } else if (prev.content !== sec.content || prev.chapter !== sec.chapter || prev.level !== sec.level) {
+      changes.push({
+        type: 'modified',
+        id,
+        chapter: sec.chapter,
+        before: prev.content,
+        after: sec.content,
+      });
+    }
+  }
+  for (const [id, prev] of oldMap) {
+    if (!newMap.has(id)) {
+      changes.push({ type: 'removed', id, chapter: prev.chapter, detail: prev.content });
+    }
+  }
+  return changes;
+}
+
+/**
+ * Funciones inteligentes asistidas (Sección 8 del Prompt Maestro).
+ * Todas se devuelven etiquetadas como propuestas que requieren aprobación humana.
+ */
+export function generateSmartRecommendations(project, audits = [], findings = []) {
+  const latest = audits[0];
+  const openFindings = findings.filter((f) => f.status !== 'cerrado');
+
+  const checklist = [
+    `Verificar criterios de aceptación de ${project?.name || 'el proyecto'} (riesgo ${String(project?.riskLevel || 'medio').toUpperCase()}).`,
+    'Confirmar lockfiles y ausencia de secretos expuestos en el repositorio.',
+    'Ejecutar suite de pruebas automatizadas y adjuntar salida real como evidencia.',
+    ...(project?.usesAI ? ['Ejecutar evals de precisión/seguridad y validar mitigación de prompt injection.'] : []),
+  ];
+
+  const proposedActions = openFindings.map((f) => ({
+    label: 'Propuesta IA — requiere aprobación',
+    findingTitle: f.title,
+    severity: f.severity,
+    suggestedAction:
+      f.severity === 'critico'
+        ? `Bloquear despliegue y remediar de inmediato: ${f.title}. Verificar con prueba de regresión.`
+        : `Planificar corrección en próximo incremento para "${f.title}" con evidencia de verificación.`,
+  }));
+
+  let comparison = 'Se requieren al menos 2 auditorías en el proyecto para comparar evolución.';
+  if (audits.length >= 2) {
+    const prev = audits[1];
+    const diff = latest.score - prev.score;
+    const sign = diff >= 0 ? '+' : '';
+    comparison = `Evolución respecto a auditoría anterior (${prev.scope}): ${prev.score}% → ${latest.score}% (${sign}${diff} pts).`;
+  }
+
+  const recurring = {};
+  for (const a of audits) {
+    for (const d of a.dimensions || a.items || []) {
+      if (d.status === 'no_cumple' || d.status === 'observacion') {
+        recurring[d.title || d.id] = (recurring[d.title || d.id] || 0) + 1;
+      }
+    }
+  }
+  const recurringList = Object.entries(recurring)
+    .filter(([, count]) => count >= 2)
+    .map(([dim, count]) => `${dim} (${count} auditorías)`);
+
+  const executiveSummary = latest
+    ? `[Propuesta IA — pendiente de aprobación] ${project?.name}: Última auditoría "${latest.scope}" obtuvo ${latest.score}% (${latest.verdict}) sobre ${latest.applicableMaxPoints || 100} pts aplicables, con ${openFindings.length} hallazgo(s) abierto(s).`
+    : `[Propuesta IA — pendiente de aprobación] ${project?.name}: Proyecto sin auditorías registradas aún.`;
+
+  return {
+    requiresHumanApproval: true,
+    checklist,
+    proposedActions,
+    comparison,
+    recurringList,
+    executiveSummary,
+  };
+}
+
 export function generateProjectDocs(project) {
   const profile = getProportionalityProfile(project.riskLevel);
   const bullet = (arr, fallback) =>
@@ -282,6 +486,9 @@ export function generateProjectDocs(project) {
   const projectContext = `# PROJECT_CONTEXT.md — ${project.name}
 
 - **Tipo:** ${project.appType}
+- **Responsable:** ${project.owner || 'Equipo de Ingeniería'}
+- **Plataforma / Versión:** ${project.platform || 'Web'} · v${project.version || '1.0.0'}
+- **Repositorio:** ${project.repository || 'No especificado'}
 - **Nivel de riesgo:** ${profile.label} (${project.riskJustification})
 - **Clasificación de datos:** ${project.dataClassification}
 - **Stack tecnológico:** ${project.stack}
@@ -289,11 +496,6 @@ export function generateProjectDocs(project) {
 
 ## Propósito y problema
 ${project.description}
-
-## Estado actual y continuidad
-- **Fase actual:** Fase 2 / Fase 3 (Diseño y planificación)
-- **Supuestos activos:** Pendiente de validar dependencias y entorno de pruebas.
-- **Próximos pasos:** Aprobar \`REQUIREMENTS.md\`, diseñar \`DATA_MODEL.md\` y ejecutar plan incremental.
 `;
 
   const requirements = `# REQUIREMENTS.md — ${project.name}
@@ -342,29 +544,9 @@ _Sin excepciones registradas._
 - **Revisión requerida:** ${profile.review}
 - **Operación:** ${profile.operations}
 ${project.usesAI ? '- **Evaluaciones IA (evals):** Definir casos de prueba y umbrales mínimos de aceptación.' : ''}
-
-## Evidencia mínima exigida
-Toda entrega debe adjuntar salida real de pruebas/compilación/linter y verificación de criterios de aceptación.
 `;
 
-  const prompt = `# PROMPT OPERATIVO ASE 1.2 — ${project.name}
-
-Actúa como un equipo senior de ingeniería de software aplicando el estándar **ASE 1.2**.
-
-## Contexto del proyecto
-- **Proyecto:** ${project.name} (${project.appType})
-- **Riesgo:** ${profile.label} — ${project.riskJustification}
-- **Stack:** ${project.stack}
-- **Datos:** ${project.dataClassification}
-- **Documentos obligatorios:** ${profile.requiredDocs.join(', ')}
-
-## Reglas obligatorias
-1. Revisa \`PROJECT_CONTEXT.md\`, \`REQUIREMENTS.md\` y \`ARCHITECTURE.md\` antes de modificar código.
-2. Trabaja incrementalmente (flujo completo para cambios nuevos/medios; flujo abreviado para correcciones menores reversibles).
-3. Verifica que toda dependencia exista realmente y mantén lockfiles.
-4. Solicita aprobación para cambios de arquitectura, modelo de datos o reglas de negocio; y autorización expresa para producción, gastos o datos reales.
-5. No declares nada terminado sin entregar evidencia verificable (salida real de pruebas, lint y verificación).
-`;
+  const prompt = buildAgentMasterPrompt(project, 2);
 
   return {
     'PROJECT_CONTEXT.md': projectContext,
@@ -376,53 +558,56 @@ Actúa como un equipo senior de ingeniería de software aplicando el estándar *
   };
 }
 
-/**
- * Genera un informe de auditoría ASE 1.2 en formato Markdown.
- * @param {Record<string, any>} project
- * @param {Record<string, any>} audit
- */
-export function generateAuditReportMarkdown(project, audit) {
-  const criteriaById = new Map(AUDIT_CRITERIA.map((c) => [c.id, c]));
-  const rows = audit.items
+export function generateAuditReportMarkdown(project, audit, findings = [], actions = []) {
+  const dimMap = new Map(AUDIT_DIMENSIONS_100.map((d) => [d.id, d]));
+  const rows = (audit.dimensions || audit.items || [])
     .map((item) => {
-      const meta = criteriaById.get(item.id);
-      const label = meta ? `${meta.number}. ${meta.title} (${meta.pillar})` : item.id;
-      return `| ${label} | ${item.status} | ${item.evidence || '—'} | ${item.notes || '—'} |`;
+      const meta = dimMap.get(item.id);
+      const label = meta ? `${meta.number}. ${meta.title}` : item.id;
+      const maxPts = item.maxPoints ?? meta?.maxPoints ?? 10;
+      const awarded = item.awardedPoints ?? 0;
+      return `| ${label} | ${awarded}/${maxPts} | ${item.status} | ${item.evidence || '—'} | ${item.recommendations || item.notes || '—'} |`;
     })
     .join('\n');
 
-  const reasons =
-    audit.reasons && audit.reasons.length > 0
-      ? audit.reasons.map((r) => `- ${r}`).join('\n')
-      : '- Todos los criterios aplicables cumplen con evidencia verificable.';
+  const excludedText =
+    audit.excludedDimensions && audit.excludedDimensions.length > 0
+      ? audit.excludedDimensions.map((e) => `- ${e.title} (${e.maxPoints} pts): ${e.justification}`).join('\n')
+      : '- Ninguna dimensión excluida (denominador completo: 100 pts).';
 
-  const exceptions =
-    audit.exceptions && audit.exceptions.length > 0
-      ? audit.exceptions
-          .map(
-            (ex) =>
-              `- **${ex.requirement}** | Riesgo: ${ex.risk || 'N/D'} | Responsable: ${ex.owner || 'N/D'} | Vence: ${ex.expiresAt || 'N/D'}\n  - Justificación: ${ex.justification}\n  - Mitigación: ${ex.mitigation}`,
-          )
-          .join('\n')
-      : '- Sin excepciones registradas.';
+  const findingsText =
+    findings.length > 0
+      ? findings.map((f) => `- **[${String(f.severity).toUpperCase()}]** ${f.title} (${f.status}) — ${f.description || ''}`).join('\n')
+      : '- Sin hallazgos registrados.';
 
-  return `# Informe de Auditoría ASE 1.2 — ${project.name}
+  const actionsText =
+    actions.length > 0
+      ? actions.map((a) => `- ${a.description} | Responsable: ${a.owner || 'N/D'} | Estado: ${a.status}`).join('\n')
+      : '- Sin acciones correctivas registradas.';
 
+  return `# Informe de Auditoría Técnica ASE-AUD-01 — ${project.name}
+
+- **Proyecto:** ${project.name} (v${audit.versionEvaluated || project.version || '1.0.0'})
 - **Fecha:** ${audit.createdAt}
-- **Auditor:** ${audit.auditor}
+- **Evaluador:** ${audit.auditor}
 - **Alcance:** ${audit.scope}
-- **Nivel de riesgo del proyecto:** ${project.riskLevel.toUpperCase()}
-- **Veredicto:** **${audit.verdict}** (${audit.score}%)
+- **Metodología:** ASE 1.2 / ASE-AUD-01 (Matriz 100 puntos)
+- **Puntuación obtenida:** ${audit.obtainedTotal ?? audit.score} / ${audit.applicableMaxPoints ?? 100} pts (**${audit.score}%**)
+- **Clasificación:** ${audit.classification || audit.verdict}
+- **Dictamen final:** **${audit.verdict}**
 
-## Evaluación por criterios (Sección 11)
-| Criterio | Estado | Evidencia verificable | Notas |
-| :--- | :--- | :--- | :--- |
+## Puntuación por Dimensión
+| Dimensión | Puntos | Estado | Evidencia verificable | Observaciones / Recomendaciones |
+| :--- | :---: | :---: | :--- | :--- |
 ${rows}
 
-## Hallazgos y observaciones del veredicto
-${reasons}
+## Criterios Excluidos (N/A)
+${excludedText}
 
-## Registro de excepciones (Sección 12)
-${exceptions}
+## Hallazgos
+${findingsText}
+
+## Acciones Correctivas
+${actionsText}
 `;
 }
