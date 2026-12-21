@@ -32,10 +32,17 @@ describe('ASE 1.2 Dominio y ASE-AUD-01', () => {
       appType: 'Aplicación Web',
       riskLevel: 'medio',
       riskJustification: 'Tiene usuarios y base de datos',
+      languages: ['TypeScript'],
+      frameworks: ['React'],
+      databases: ['PostgreSQL'],
+      infrastructure: ['Vercel'],
+      techJustification: 'Stack simple y tipado',
       usesAI: true,
     });
     assert.equal(valid.valid, true);
     assert.equal(valid.data.usesAI, true);
+    assert.ok(valid.data.stack.includes('TypeScript'));
+    assert.ok(valid.data.stack.includes('PostgreSQL'));
   });
 
   it('matriz de 100 puntos suma 100, normaliza N/A y exige evidencia', () => {

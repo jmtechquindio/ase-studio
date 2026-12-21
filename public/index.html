@@ -156,13 +156,57 @@
           </div>
 
           <div class="stepper" role="tablist" aria-label="Pasos del asistente">
-            <button type="button" class="step-pill active" data-step="1"><span>1</span> Diagnóstico y Riesgo</button>
-            <button type="button" class="step-pill" data-step="2"><span>2</span> Requisitos y Reglas</button>
-            <button type="button" class="step-pill" data-step="3"><span>3</span> Datos y Seguridad</button>
+            <button type="button" class="step-pill active" data-step="1"><span>1</span> Lenguajes y Stack</button>
+            <button type="button" class="step-pill" data-step="2"><span>2</span> Diagnóstico y Riesgo</button>
+            <button type="button" class="step-pill" data-step="3"><span>3</span> Requisitos y Reglas</button>
+            <button type="button" class="step-pill" data-step="4"><span>4</span> Datos y Seguridad</button>
           </div>
 
           <form id="project-form">
+            <!-- PASO 1: LENGUAJES, FRAMEWORKS, BD E INFRA -->
             <div class="wizard-step active" data-step="1">
+              <div class="tech-selector-grid">
+                <div class="tech-group">
+                  <span class="field-label">Lenguajes de programación</span>
+                  <div class="chip-grid" id="chips-languages"></div>
+                </div>
+                <div class="tech-group">
+                  <span class="field-label">Frameworks y librerías</span>
+                  <div class="chip-grid" id="chips-frameworks"></div>
+                </div>
+                <div class="tech-group">
+                  <span class="field-label">Base de datos / Persistencia</span>
+                  <div class="chip-grid" id="chips-databases"></div>
+                </div>
+                <div class="tech-group">
+                  <span class="field-label">Infraestructura y despliegue</span>
+                  <div class="chip-grid" id="chips-infra"></div>
+                </div>
+              </div>
+
+              <div class="form-grid" style="margin-top:0.85rem">
+                <label>
+                  Otras tecnologías o herramientas (opcional)
+                  <input type="text" name="stack" placeholder="Ej. TailwindCSS, Redis, Stripe SDK" />
+                </label>
+                <label>
+                  Justificación tecnológica (ASE-ARCH)
+                  <input type="text" name="techJustification" placeholder="Ej. Stack simple y conocido por el equipo, sin microservicios innecesarios" />
+                </label>
+              </div>
+
+              <div class="proportionality-preview" id="tech-stack-summary">
+                <strong>Stack seleccionado:</strong> <span class="muted">Ninguno seleccionado aún (puedes elegir uno o varios arriba).</span>
+              </div>
+
+              <div class="wizard-footer">
+                <span></span>
+                <button type="button" class="btn btn-primary btn-next-step" data-next="2">Siguiente: Diagnóstico y Riesgo →</button>
+              </div>
+            </div>
+
+            <!-- PASO 2: DIAGNÓSTICO Y RIESGO -->
+            <div class="wizard-step" data-step="2">
               <div class="form-grid">
                 <div>
                   <label>
@@ -179,30 +223,24 @@
                       <select name="appType" id="select-app-type" required></select>
                     </label>
                     <label>
-                      Stack tecnológico
-                      <input type="text" name="stack" placeholder="Ej. Node.js, PostgreSQL, React" />
-                    </label>
-                  </div>
-                  <div class="row-2">
-                    <label>
                       Responsable
                       <input type="text" name="owner" placeholder="Ej. Diana Dev" />
                     </label>
-                    <label>
-                      Plataforma
-                      <input type="text" name="platform" placeholder="Ej. Web / Cloud" />
-                    </label>
                   </div>
                   <div class="row-2">
                     <label>
-                      Repositorio (opcional)
-                      <input type="text" name="repository" placeholder="https://github.com/org/repo" />
+                      Plataforma
+                      <input type="text" name="platform" placeholder="Ej. Web / Cloud" />
                     </label>
                     <label>
                       Versión inicial
                       <input type="text" name="version" value="1.0.0" />
                     </label>
                   </div>
+                  <label>
+                    Repositorio (opcional)
+                    <input type="text" name="repository" placeholder="https://github.com/org/repo" />
+                  </label>
                 </div>
 
                 <div>
@@ -255,12 +293,13 @@
 
               <div class="proportionality-preview" id="creator-proportionality"></div>
               <div class="wizard-footer">
-                <span></span>
-                <button type="button" class="btn btn-primary btn-next-step" data-next="2">Siguiente: Requisitos →</button>
+                <button type="button" class="btn btn-secondary btn-prev-step" data-prev="1">← Anterior</button>
+                <button type="button" class="btn btn-primary btn-next-step" data-next="3">Siguiente: Requisitos →</button>
               </div>
             </div>
 
-            <div class="wizard-step" data-step="2">
+            <!-- PASO 3: REQUISITOS Y REGLAS -->
+            <div class="wizard-step" data-step="3">
               <div class="form-grid">
                 <label>Usuarios objetivo (uno por línea) <textarea name="users" rows="3" placeholder="Administradores&#10;Clientes finales"></textarea></label>
                 <label>Requisitos funcionales clave (uno por línea) <textarea name="requirements" rows="3" placeholder="Autenticación por rol&#10;Panel de métricas"></textarea></label>
@@ -268,18 +307,19 @@
                 <label>Criterios de aceptación verificables <textarea name="acceptanceCriteria" rows="3" placeholder="Pruebas unitarias e integración aprobadas"></textarea></label>
               </div>
               <div class="wizard-footer">
-                <button type="button" class="btn btn-secondary btn-prev-step" data-prev="1">← Anterior</button>
-                <button type="button" class="btn btn-primary btn-next-step" data-next="3">Siguiente: Datos y Seguridad →</button>
+                <button type="button" class="btn btn-secondary btn-prev-step" data-prev="2">← Anterior</button>
+                <button type="button" class="btn btn-primary btn-next-step" data-next="4">Siguiente: Datos y Seguridad →</button>
               </div>
             </div>
 
-            <div class="wizard-step" data-step="3">
+            <!-- PASO 4: DATOS Y SEGURIDAD -->
+            <div class="wizard-step" data-step="4">
               <div class="form-grid">
                 <label>Entidades del modelo de datos (una por línea) <textarea name="entities" rows="4" placeholder="Usuario&#10;Producto&#10;Pedido"></textarea></label>
                 <label>Controles de seguridad previstos <textarea name="securityControls" rows="4" placeholder="Validación estricta de entradas&#10;Lockfiles verificados"></textarea></label>
               </div>
               <div class="wizard-footer">
-                <button type="button" class="btn btn-secondary btn-prev-step" data-prev="2">← Anterior</button>
+                <button type="button" class="btn btn-secondary btn-prev-step" data-prev="3">← Anterior</button>
                 <button type="submit" class="btn btn-primary btn-lg">Crear App y Generar Documentación</button>
               </div>
             </div>

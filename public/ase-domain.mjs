@@ -42,6 +42,22 @@ export const APP_TYPES = [
 
 export const DATA_CLASSIFICATIONS = ['Público', 'Interno', 'Confidencial', 'Restringido'];
 
+export const TECH_LANGUAGES = [
+  'TypeScript', 'JavaScript (Node.js)', 'Python', 'Go', 'Java', 'C# (.NET)', 'PHP', 'Rust', 'Dart', 'Swift', 'Kotlin', 'SQL',
+];
+
+export const TECH_FRAMEWORKS = [
+  'React', 'Next.js', 'Vue / Nuxt', 'Angular', 'SvelteKit', 'Express / Fastify', 'NestJS', 'Django / FastAPI', 'Spring Boot', 'Laravel', 'Flutter', 'Vanilla HTML/CSS/JS',
+];
+
+export const TECH_DATABASES = [
+  'PostgreSQL', 'MySQL / MariaDB', 'SQLite', 'MongoDB', 'Redis', 'Supabase', 'Cloudflare D1 / KV', 'JSON / LocalStorage', 'Sin base de datos',
+];
+
+export const TECH_INFRA = [
+  'Cloudflare Workers / Pages', 'Vercel', 'Netlify', 'Docker / Contenedores', 'AWS / GCP / Azure', 'VPS / Linux', 'GitHub Pages',
+];
+
 export const PROJECT_STATUSES = ['En diseño', 'En desarrollo', 'En revisión', 'Aprobado', 'En producción'];
 
 export const VERSION_STATUSES = ['Borrador', 'En revisión', 'Aprobado', 'Obsoleto'];
@@ -166,6 +182,16 @@ export function validateProjectInput(input) {
         ? val.split('\n').map((x) => x.trim()).filter(Boolean)
         : [];
 
+  const languages = normalizeList(input?.languages);
+  const frameworks = normalizeList(input?.frameworks);
+  const databases = normalizeList(input?.databases);
+  const infrastructure = normalizeList(input?.infrastructure);
+  const techJustification = typeof input?.techJustification === 'string' ? input.techJustification.trim() : '';
+
+  const combinedParts = [...languages, ...frameworks, ...databases, ...infrastructure];
+  if (stack) combinedParts.push(stack);
+  const resolvedStack = combinedParts.length > 0 ? Array.from(new Set(combinedParts)).join(', ') : 'Por definir';
+
   return {
     valid: errors.length === 0,
     errors,
@@ -175,7 +201,12 @@ export function validateProjectInput(input) {
       appType,
       riskLevel,
       riskJustification,
-      stack: stack || 'Por definir',
+      stack: resolvedStack,
+      languages,
+      frameworks,
+      databases,
+      infrastructure,
+      techJustification,
       owner: owner || 'Equipo de Ingeniería',
       platform: platform || 'Web',
       repository,
@@ -516,7 +547,7 @@ ${bullet(project.acceptanceCriteria, 'Cada funcionalidad debe contar con criteri
   const architecture = `# ARCHITECTURE.md — ${project.name}
 
 - **Stack seleccionado:** ${project.stack}
-- **Principio ASE-ARCH:** Preferir soluciones simples, modulares y justificadas.
+${project.languages?.length ? `- **Lenguajes:** ${project.languages.join(', ')}\n` : ''}${project.frameworks?.length ? `- **Frameworks / Librerías:** ${project.frameworks.join(', ')}\n` : ''}${project.databases?.length ? `- **Base de datos / Persistencia:** ${project.databases.join(', ')}\n` : ''}${project.infrastructure?.length ? `- **Infraestructura / Despliegue:** ${project.infrastructure.join(', ')}\n` : ''}${project.techJustification ? `- **Justificación tecnológica:** ${project.techJustification}\n` : ''}- **Principio ASE-ARCH:** Preferir soluciones simples, modulares y justificadas.
 
 ## Entidades / Modelo de datos preliminar
 ${bullet(project.entities, 'Por definir entidades y relaciones.')}

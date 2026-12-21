@@ -13,6 +13,10 @@ import {
   PROPORTIONALITY_MATRIX,
   RISK_LEVELS,
   ROLES_PERMISSIONS,
+  TECH_DATABASES,
+  TECH_FRAMEWORKS,
+  TECH_INFRA,
+  TECH_LANGUAGES,
   VERSION_STATUSES,
   buildAgentMasterPrompt,
   computeSectionDiff,
@@ -42,6 +46,12 @@ const state = {
   stdSearch: '',
   stdLevelFilter: 'all',
   wizardStep: 1,
+  selectedTech: {
+    languages: new Set(),
+    frameworks: new Set(),
+    databases: new Set(),
+    infrastructure: new Set(),
+  },
   activeAutonomy: 2,
   activeDocs: null,
   activeDocName: null,
@@ -79,6 +89,11 @@ const els = {
   stepPills: document.querySelectorAll('.step-pill'),
   wizardSteps: document.querySelectorAll('.wizard-step'),
   creatorProportionality: document.getElementById('creator-proportionality'),
+  chipsLanguages: document.getElementById('chips-languages'),
+  chipsFrameworks: document.getElementById('chips-frameworks'),
+  chipsDatabases: document.getElementById('chips-databases'),
+  chipsInfra: document.getElementById('chips-infra'),
+  techStackSummary: document.getElementById('tech-stack-summary'),
   projectSearch: document.getElementById('project-search'),
   riskFilterPills: document.querySelectorAll('#risk-filter-pills .filter-pill'),
   projectsList: document.getElementById('projects-list'),
@@ -311,6 +326,12 @@ function handleStaticApi(path, options = {}) {
       autonomyLevels: AUTONOMY_LEVELS,
       criticalBlockers: CRITICAL_BLOCKERS,
       rolesPermissions: ROLES_PERMISSIONS,
+      techCatalog: {
+        languages: TECH_LANGUAGES,
+        frameworks: TECH_FRAMEWORKS,
+        databases: TECH_DATABASES,
+        infrastructure: TECH_INFRA,
+      },
       proportionalityMatrix: PROPORTIONALITY_MATRIX,
     };
   }
@@ -1138,6 +1159,7 @@ async function init() {
     els.selectAppType.innerHTML = state.standard.appTypes.map((t) => `<option value="${escapeHtml(t)}">${escapeHtml(t)}</option>`).join('');
     els.selectDataClass.innerHTML = state.standard.dataClassifications.map((d) => `<option value="${escapeHtml(d)}" ${d === 'Interno' ? 'selected' : ''}>${escapeHtml(d)}</option>`).join('');
     els.selectProjectStatus.innerHTML = PROJECT_STATUSES.map((s) => `<option value="${escapeHtml(s)}">${escapeHtml(s)}</option>`).join('');
+    renderTechSelectors();
     renderProportionalityPreview();
     await refreshAll();
   } catch (err) {
@@ -1188,16 +1210,72 @@ els.riskCards.forEach((card) => card.addEventListener('click', () => {
   renderProportionalityPreview();
 }));
 
+function renderTechSelectors() {
+  const catalog = state.standard?.techCatalog || {
+    languages: TECH_LANGUAGES,
+    frameworks: TECH_FRAMEWORKS,
+    databases: TECH_DATABASES,
+    infrastructure: TECH_INFRA,
+  };
+  const groups = [
+    { el: els.chipsLanguages, key: 'languages', items: catalog.languages },
+    { el: els.chipsFrameworks, key: 'frameworks', items: catalog.frameworks },
+    { el: els.chipsDatabases, key: 'databases', items: catalog.databases },
+    { el: els.chipsInfra, key: 'infrastructure', items: catalog.infrastructure },
+  ];
+  for (const g of groups) {
+    if (!g.el) continue;
+    g.el.innerHTML = g.items
+      .map((item) => {
+        const active = state.selectedTech[g.key].has(item) ? 'active' : '';
+        return `<button type="button" class="tech-chip ${active}" data-group="${g.key}" data-val="${escapeHtml(item)}">${escapeHtml(item)}</button>`;
+      })
+      .join('');
+    g.el.querySelectorAll('.tech-chip').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const set = state.selectedTech[btn.dataset.group];
+        if (set.has(btn.dataset.val)) set.delete(btn.dataset.val);
+        else set.add(btn.dataset.val);
+        btn.classList.toggle('active');
+        updateTechStackSummary();
+      });
+    });
+  }
+  updateTechStackSummary();
+}
+
+function updateTechStackSummary() {
+  if (!els.techStackSummary) return;
+  const all = [
+    ...state.selectedTech.languages,
+    ...state.selectedTech.frameworks,
+    ...state.selectedTech.databases,
+    ...state.selectedTech.infrastructure,
+  ];
+  const extra = els.projectForm?.elements?.stack?.value?.trim();
+  if (extra) all.push(extra);
+  els.techStackSummary.innerHTML = all.length > 0
+    ? `<strong>Stack seleccionado:</strong> ${escapeHtml(all.join(' · '))}`
+    : '<strong>Stack seleccionado:</strong> <span class="muted">Ninguno seleccionado aún (puedes elegir uno o varios arriba).</span>';
+}
+
+els.projectForm?.elements?.stack?.addEventListener('input', updateTechStackSummary);
+
 els.btnFillTemplate.addEventListener('click', () => {
   const f = els.projectForm;
+  state.selectedTech.languages = new Set(['TypeScript', 'JavaScript (Node.js)']);
+  state.selectedTech.frameworks = new Set(['React', 'Express / Fastify']);
+  state.selectedTech.databases = new Set(['PostgreSQL']);
+  state.selectedTech.infrastructure = new Set(['Cloudflare Workers / Pages']);
+  renderTechSelectors();
+  f.elements.techJustification.value = 'Stack tipado y ligero, sin microservicios innecesarios (ASE-ARCH).';
   f.elements.name.value = 'Asistente de Soporte IA';
   f.elements.description.value = 'Agente web para clasificar tickets de soporte técnico y sugerir respuestas verificadas.';
   f.elements.owner.value = 'Diana Dev';
   f.elements.platform.value = 'Web / Cloudflare';
-  f.elements.stack.value = 'Node.js, Workers, Vectorize';
   f.elements.riskJustification.value = 'Procesa consultas internas de clientes y usa APIs de LLM.';
   f.elements.usesAI.checked = true;
-  showAlert('Plantilla cargada.');
+  showAlert('Plantilla cargada con lenguajes y stack.');
 });
 
 els.projectSearch.addEventListener('input', (e) => { state.searchQuery = e.target.value; renderProjects(); });
@@ -1212,9 +1290,15 @@ els.projectForm.addEventListener('submit', async (e) => {
   const fd = new FormData(els.projectForm);
   const payload = Object.fromEntries(fd.entries());
   payload.usesAI = fd.get('usesAI') === 'on';
+  payload.languages = Array.from(state.selectedTech.languages);
+  payload.frameworks = Array.from(state.selectedTech.frameworks);
+  payload.databases = Array.from(state.selectedTech.databases);
+  payload.infrastructure = Array.from(state.selectedTech.infrastructure);
   try {
     const { project } = await api('/api/projects', { method: 'POST', body: JSON.stringify(payload) });
     els.projectForm.reset();
+    state.selectedTech = { languages: new Set(), frameworks: new Set(), databases: new Set(), infrastructure: new Set() };
+    renderTechSelectors();
     els.creatorCard.classList.add('hidden');
     showAlert(`Proyecto "${project.name}" creado.`);
     await refreshAll();

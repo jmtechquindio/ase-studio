@@ -13,6 +13,10 @@ import {
   PROPORTIONALITY_MATRIX,
   RISK_LEVELS,
   ROLES_PERMISSIONS,
+  TECH_DATABASES,
+  TECH_FRAMEWORKS,
+  TECH_INFRA,
+  TECH_LANGUAGES,
   VERSION_STATUSES,
   computeSectionDiff,
   generateAuditReportMarkdown,
@@ -160,6 +164,12 @@ export function createAppServer(options = {}) {
           autonomyLevels: AUTONOMY_LEVELS,
           criticalBlockers: CRITICAL_BLOCKERS,
           rolesPermissions: ROLES_PERMISSIONS,
+          techCatalog: {
+            languages: TECH_LANGUAGES,
+            frameworks: TECH_FRAMEWORKS,
+            databases: TECH_DATABASES,
+            infrastructure: TECH_INFRA,
+          },
           proportionalityMatrix: PROPORTIONALITY_MATRIX,
         });
         return;
