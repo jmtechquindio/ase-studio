@@ -12,7 +12,74 @@
 <body>
   <div class="ambient-bg" aria-hidden="true"></div>
 
-  <div class="app-shell">
+  <!-- PANTALLA DE LOGIN / REGISTRO -->
+  <section id="auth-screen" class="auth-screen">
+    <div class="auth-card">
+      <div class="brand" style="margin-bottom:1.1rem">
+        <div class="brand-badge" aria-hidden="true">
+          <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M12 2L2 7l10 5 10-5-10-5z"/>
+            <path d="M2 17l10 5 10-5"/>
+            <path d="M2 12l10 5 10-5"/>
+          </svg>
+        </div>
+        <div>
+          <div class="brand-title-row">
+            <h1>ASE Studio</h1>
+            <span class="version-pill">v1.2</span>
+          </div>
+          <p class="subtitle">Centro de Ingeniería de Software · Acceso Seguro</p>
+        </div>
+      </div>
+
+      <div id="auth-alert" class="alert hidden" role="status" aria-live="polite"></div>
+
+      <div class="tabs-inline" role="tablist">
+        <button type="button" class="filter-pill active" id="auth-tab-login">Iniciar Sesión</button>
+        <button type="button" class="filter-pill" id="auth-tab-register">Crear Cuenta</button>
+      </div>
+
+      <form id="login-form">
+        <label>
+          Correo electrónico *
+          <input type="email" id="login-email" required placeholder="usuario@ase.local" />
+        </label>
+        <label>
+          Contraseña *
+          <input type="password" id="login-password" required minlength="4" placeholder="••••••••" />
+        </label>
+        <button type="submit" class="btn btn-primary btn-lg" style="width:100%">Entrar al Dashboard</button>
+      </form>
+
+      <form id="register-form" class="hidden">
+        <label>
+          Nombre completo *
+          <input type="text" id="reg-name" required minlength="2" placeholder="Ej. Laura Gómez" />
+        </label>
+        <label>
+          Correo electrónico *
+          <input type="email" id="reg-email" required placeholder="laura@empresa.com" />
+        </label>
+        <label>
+          Contraseña (mín. 6 caracteres) *
+          <input type="password" id="reg-password" required minlength="6" placeholder="••••••••" />
+        </label>
+        <button type="submit" class="btn btn-primary btn-lg" style="width:100%">Registrarme y Entrar</button>
+      </form>
+
+      <div class="demo-accounts">
+        <span class="eyebrow">Cuentas de demostración (1 clic para probar por rol)</span>
+        <div class="demo-grid">
+          <button type="button" class="demo-btn" data-email="admin@ase.local" data-pass="Admin123!"><strong>Administrador</strong><small>admin@ase.local</small></button>
+          <button type="button" class="demo-btn" data-email="auditor@ase.local" data-pass="Auditor123!"><strong>Auditor</strong><small>auditor@ase.local</small></button>
+          <button type="button" class="demo-btn" data-email="dev@ase.local" data-pass="Dev123!"><strong>Desarrollador</strong><small>dev@ase.local</small></button>
+          <button type="button" class="demo-btn" data-email="consulta@ase.local" data-pass="Consulta123!"><strong>Consulta</strong><small>consulta@ase.local</small></button>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <div class="app-shell hidden" id="app-shell">
     <!-- SIDEBAR -->
     <aside class="sidebar">
       <div class="brand">
@@ -32,13 +99,16 @@
         </div>
       </div>
 
-      <!-- SELECTOR DE USUARIO / ROL ACTIVO -->
+      <!-- TARJETA DE SESIÓN ACTIVA -->
       <div class="role-switcher">
-        <label class="role-label">
-          <span>Sesión activa (Rol)</span>
-          <select id="active-user-select" aria-label="Usuario y rol activo"></select>
-        </label>
-        <div id="active-role-badge" class="role-badge-row"></div>
+        <div class="user-session-info">
+          <strong id="session-user-name">Usuario</strong>
+          <small id="session-user-email" class="muted">correo@ase.local</small>
+        </div>
+        <div id="active-role-badge" class="role-badge-row" style="margin-top:0.45rem">
+          <span class="badge" id="session-user-role">Rol</span>
+          <button type="button" id="btn-logout" class="btn btn-ghost btn-sm">Salir</button>
+        </div>
       </div>
 
       <nav class="side-nav" aria-label="Navegación principal">
@@ -86,13 +156,13 @@
     <main class="main-content">
       <div id="global-alert" class="alert hidden" role="status" aria-live="polite"></div>
 
-      <!-- APARTADO A: PANEL PRINCIPAL -->
+      <!-- APARTADO A: PANEL PRINCIPAL POR USUARIO -->
       <section id="tab-dashboard" class="tab-panel active">
         <header class="hero-header">
           <div>
-            <span class="eyebrow">ASE — Centro de Ingeniería de Software</span>
-            <h2>Panel Principal de Gobernanza</h2>
-            <p class="muted">Visión ejecutiva de estándares normativos, agentes IA configurados, auditorías técnicas y hallazgos críticos.</p>
+            <span class="eyebrow" id="dash-role-eyebrow">ASE — Centro de Ingeniería de Software</span>
+            <h2 id="dash-welcome-title">Panel Principal de Gobernanza</h2>
+            <p class="muted" id="dash-welcome-sub">Visión personalizada de tus proyectos, acciones correctivas, auditorías y estándares normativos.</p>
           </div>
           <div class="header-actions">
             <button type="button" class="btn btn-secondary" id="dash-go-standard">Ver ASE 1.2</button>
@@ -101,6 +171,28 @@
         </header>
 
         <div id="dashboard-kpis" class="kpi-strip"></div>
+
+        <div class="form-grid" style="margin-bottom:1.25rem">
+          <div class="card">
+            <div class="card-header">
+              <div>
+                <span class="eyebrow">Mi Espacio de Trabajo</span>
+                <h3>Mis Proyectos y Tareas Pendientes</h3>
+              </div>
+            </div>
+            <div id="dashboard-my-workspace"></div>
+          </div>
+
+          <div class="card">
+            <div class="card-header">
+              <div>
+                <span class="eyebrow">Mi Trazabilidad</span>
+                <h3>Mi Actividad Reciente</h3>
+              </div>
+            </div>
+            <div id="dashboard-my-activity" class="activity-list"></div>
+          </div>
+        </div>
 
         <div class="form-grid">
           <div class="card">
@@ -680,7 +772,8 @@
       </div>
       <form id="user-create-form" class="row-2" style="margin-bottom:1rem">
         <input type="text" id="new-user-name" placeholder="Nombre completo" required />
-        <input type="text" id="new-user-email" placeholder="correo@empresa.com" required />
+        <input type="email" id="new-user-email" placeholder="correo@empresa.com" required />
+        <input type="password" id="new-user-password" placeholder="Contraseña inicial" required minlength="6" />
         <select id="new-user-role">
           <option value="Administrador">Administrador</option>
           <option value="Auditor">Auditor</option>

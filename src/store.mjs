@@ -9,6 +9,26 @@ import {
   evaluateAudit100,
 } from './ase-domain.mjs';
 
+function hashPassword(password, salt = crypto.randomBytes(16).toString('hex')) {
+  const derived = crypto.scryptSync(String(password), salt, 64).toString('hex');
+  return `${salt}:${derived}`;
+}
+
+function verifyPassword(password, storedHash) {
+  if (!storedHash || !storedHash.includes(':')) return false;
+  const [salt, keyHex] = storedHash.split(':');
+  const keyBuf = Buffer.from(keyHex, 'hex');
+  const derivedBuf = crypto.scryptSync(String(password), salt, 64);
+  if (keyBuf.length !== derivedBuf.length) return false;
+  return crypto.timingSafeEqual(keyBuf, derivedBuf);
+}
+
+export function sanitizeUser(user) {
+  if (!user) return null;
+  const { passwordHash: _ignored, ...safe } = user;
+  return safe;
+}
+
 /**
  * Almacenamiento persistente normalizado en JSON para ASE 1.2 Studio.
  * Incluye migración automática desde versiones previas de store.json.
@@ -16,6 +36,7 @@ import {
  */
 export function createStore(filePath) {
   const dir = path.dirname(filePath);
+  const sessions = new Map();
 
   function ensureInitialized() {
     if (!fs.existsSync(dir)) {
@@ -36,6 +57,17 @@ export function createStore(filePath) {
     if (!db.users) {
       db.users = buildDefaultUsers();
       changed = true;
+    } else {
+      for (const u of db.users) {
+        if (!u.passwordHash) {
+          const defaultPw =
+            u.role === 'Administrador' ? 'Admin123!'
+              : u.role === 'Auditor' ? 'Auditor123!'
+                : u.role === 'Desarrollador' ? 'Dev123!' : 'Consulta123!';
+          u.passwordHash = hashPassword(defaultPw);
+          changed = true;
+        }
+      }
     }
     if (!db.standards) {
       db.standards = structuredClone(INITIAL_STANDARDS);
@@ -154,19 +186,47 @@ export function createStore(filePath) {
     },
 
     listUsers() {
-      return readData().users;
+      return readData().users.map(sanitizeUser);
     },
 
     getUserById(id) {
-      return readData().users.find((u) => u.id === id) || null;
+      return sanitizeUser(readData().users.find((u) => u.id === id) || null);
     },
 
-    createUser({ name, email, role, assignedProjectIds = [] }, actor) {
+    authenticate(email, password) {
       const db = readData();
+      const normalized = String(email || '').trim().toLowerCase();
+      const user = db.users.find((u) => u.email.toLowerCase() === normalized);
+      if (!user || !verifyPassword(password, user.passwordHash)) {
+        return null;
+      }
+      const token = crypto.randomBytes(32).toString('hex');
+      sessions.set(token, { userId: user.id, createdAt: Date.now() });
+      return { token, user: sanitizeUser(user) };
+    },
+
+    getUserByToken(token) {
+      if (!token) return null;
+      const sess = sessions.get(token);
+      if (!sess) return null;
+      return this.getUserById(sess.userId);
+    },
+
+    revokeToken(token) {
+      if (token) sessions.delete(token);
+    },
+
+    createUser({ name, email, password, role, assignedProjectIds = [] }, actor) {
+      const db = readData();
+      const normalizedEmail = String(email).trim().toLowerCase();
+      if (db.users.some((u) => u.email.toLowerCase() === normalizedEmail)) {
+        return { error: 'Ya existe un usuario con ese correo electrónico.', status: 409 };
+      }
       const user = {
         id: crypto.randomUUID(),
         name: String(name).trim(),
-        email: String(email).trim().toLowerCase(),
+        email: normalizedEmail,
+        passwordHash: hashPassword(password || 'Temp1234!'),
         role,
         assignedProjectIds,
         createdAt: new Date().toISOString(),
@@ -176,11 +236,11 @@ export function createStore(filePath) {
         entityType: 'User',
         entityId: user.id,
         action: 'create',
-        actor: actor?.name || 'Sistema',
-        detail: `Usuario ${user.name} creado con rol ${user.role}`,
+        actor: actor?.name || user.name,
+        detail: `Usuario ${user.name} registrado con rol ${user.role}`,
       });
       writeData(db);
-      return user;
+      return { user: sanitizeUser(user) };
     },
 
     updateUserRole(userId, role, actor) {
@@ -197,7 +257,7 @@ export function createStore(filePath) {
         detail: `Rol de ${user.name} cambiado de ${prev} a ${role}`,
       });
       writeData(db);
-      return user;
+      return sanitizeUser(user);
     },
 
     listStandardsWithVersions() {
@@ -516,10 +576,10 @@ export function createStore(filePath) {
 
 function buildDefaultUsers() {
   return [
-    { id: 'usr-admin', name: 'Ana Admin', email: 'admin@ase.local', role: 'Administrador', assignedProjectIds: [] },
-    { id: 'usr-auditor', name: 'Carlos Auditor', email: 'auditor@ase.local', role: 'Auditor', assignedProjectIds: [] },
-    { id: 'usr-dev', name: 'Diana Dev', email: 'dev@ase.local', role: 'Desarrollador', assignedProjectIds: [] },
-    { id: 'usr-viewer', name: 'Luis Consulta', email: 'consulta@ase.local', role: 'Consulta', assignedProjectIds: [] },
+    { id: 'usr-admin', name: 'Ana Admin', email: 'admin@ase.local', passwordHash: hashPassword('Admin123!'), role: 'Administrador', assignedProjectIds: [] },
+    { id: 'usr-auditor', name: 'Carlos Auditor', email: 'auditor@ase.local', passwordHash: hashPassword('Auditor123!'), role: 'Auditor', assignedProjectIds: [] },
+    { id: 'usr-dev', name: 'Diana Dev', email: 'dev@ase.local', passwordHash: hashPassword('Dev123!'), role: 'Desarrollador', assignedProjectIds: [] },
+    { id: 'usr-viewer', name: 'Luis Consulta', email: 'consulta@ase.local', passwordHash: hashPassword('Consulta123!'), role: 'Consulta', assignedProjectIds: [] },
   ];
 }
 

@@ -30,14 +30,16 @@ import {
   validateProjectInput,
 } from './ase-domain.mjs';
 
-const LOCAL_DB_KEY = 'ase_studio_db_v2';
+const LOCAL_DB_KEY = 'ase_studio_db_v3';
+const AUTH_TOKEN_KEY = 'ase_studio_token_v1';
 const LEGACY_PROJECTS_KEY = 'ase_studio_projects_v1';
 
 const state = {
   mode: 'server',
+  authToken: localStorage.getItem(AUTH_TOKEN_KEY) || '',
+  currentUser: null,
   standard: null,
   users: [],
-  activeUserId: 'usr-admin',
   standards: [],
   projects: [],
   dashboard: null,
@@ -59,16 +61,30 @@ const state = {
 };
 
 const els = {
+  authScreen: document.getElementById('auth-screen'),
+  appShell: document.getElementById('app-shell'),
+  authAlert: document.getElementById('auth-alert'),
+  authTabLogin: document.getElementById('auth-tab-login'),
+  authTabRegister: document.getElementById('auth-tab-register'),
+  loginForm: document.getElementById('login-form'),
+  registerForm: document.getElementById('register-form'),
+  sessionUserName: document.getElementById('session-user-name'),
+  sessionUserEmail: document.getElementById('session-user-email'),
+  sessionUserRole: document.getElementById('session-user-role'),
+  btnLogout: document.getElementById('btn-logout'),
   alert: document.getElementById('global-alert'),
   modeIndicator: document.getElementById('mode-indicator'),
-  activeUserSelect: document.getElementById('active-user-select'),
-  activeRoleBadge: document.getElementById('active-role-badge'),
   navCountProjects: document.getElementById('nav-count-projects'),
   navCountAudits: document.getElementById('nav-count-audits'),
   tabs: document.querySelectorAll('.tab-btn'),
   panels: document.querySelectorAll('.tab-panel'),
   // Dashboard
+  dashRoleEyebrow: document.getElementById('dash-role-eyebrow'),
+  dashWelcomeTitle: document.getElementById('dash-welcome-title'),
+  dashWelcomeSub: document.getElementById('dash-welcome-sub'),
   dashboardKpis: document.getElementById('dashboard-kpis'),
+  dashboardMyWorkspace: document.getElementById('dashboard-my-workspace'),
+  dashboardMyActivity: document.getElementById('dashboard-my-activity'),
   dashboardStandardsList: document.getElementById('dashboard-standards-list'),
   dashboardActivityList: document.getElementById('dashboard-activity-list'),
   dashGoStandard: document.getElementById('dash-go-standard'),
@@ -187,8 +203,26 @@ function showAlert(message, type = 'success') {
   }, 4500);
 }
 
+function showAuthAlert(message, type = 'error') {
+  els.authAlert.textContent = message;
+  els.authAlert.className = `alert ${type}`;
+  setTimeout(() => {
+    els.authAlert.className = 'alert hidden';
+  }, 4500);
+}
+
 function getActiveUser() {
-  return state.users.find((u) => u.id === state.activeUserId) || state.users[0] || { id: 'usr-admin', name: 'Ana Admin', role: 'Administrador' };
+  return state.currentUser || { id: '', name: 'Invitado', email: '', role: 'Consulta' };
+}
+
+function simpleHash(pw) {
+  let h = 2166136261;
+  const s = String(pw || '');
+  for (let i = 0; i < s.length; i += 1) {
+    h ^= s.charCodeAt(i);
+    h = Math.imul(h, 16777619);
+  }
+  return `fnv:${(h >>> 0).toString(16)}`;
 }
 
 /* MODO ESTÁTICO LOCALSTORAGE (GITHUB PAGES) */
@@ -241,11 +275,12 @@ function readLocalDb() {
 
   const db = {
     users: [
-      { id: 'usr-admin', name: 'Ana Admin', email: 'admin@ase.local', role: 'Administrador', assignedProjectIds: [] },
-      { id: 'usr-auditor', name: 'Carlos Auditor', email: 'auditor@ase.local', role: 'Auditor', assignedProjectIds: [] },
-      { id: 'usr-dev', name: 'Diana Dev', email: 'dev@ase.local', role: 'Desarrollador', assignedProjectIds: [] },
-      { id: 'usr-viewer', name: 'Luis Consulta', email: 'consulta@ase.local', role: 'Consulta', assignedProjectIds: [] },
+      { id: 'usr-admin', name: 'Ana Admin', email: 'admin@ase.local', passwordHash: simpleHash('Admin123!'), role: 'Administrador', assignedProjectIds: [] },
+      { id: 'usr-auditor', name: 'Carlos Auditor', email: 'auditor@ase.local', passwordHash: simpleHash('Auditor123!'), role: 'Auditor', assignedProjectIds: [] },
+      { id: 'usr-dev', name: 'Diana Dev', email: 'dev@ase.local', passwordHash: simpleHash('Dev123!'), role: 'Desarrollador', assignedProjectIds: [] },
+      { id: 'usr-viewer', name: 'Luis Consulta', email: 'consulta@ase.local', passwordHash: simpleHash('Consulta123!'), role: 'Consulta', assignedProjectIds: [] },
     ],
+    sessions: {},
     standards: structuredClone(INITIAL_STANDARDS),
     standardVersions: structuredClone(INITIAL_STANDARD_VERSIONS),
     projects,
@@ -284,16 +319,14 @@ async function detectMode() {
 async function api(path, options = {}) {
   if (state.mode === 'static') return handleStaticApi(path, options);
   const url = path.startsWith('/') ? `.${path}` : path;
-  const res = await fetch(url, {
-    headers: {
-      'Content-Type': 'application/json',
-      'X-ASE-User': state.activeUserId,
-      ...(options.headers || {}),
-    },
-    ...options,
-  });
+  const headers = { 'Content-Type': 'application/json', ...(options.headers || {}) };
+  if (state.authToken) headers.Authorization = `Bearer ${state.authToken}`;
+  const res = await fetch(url, { ...options, headers });
   const contentType = res.headers.get('content-type') || '';
   const data = contentType.includes('application/json') ? await res.json() : await res.text();
+  if (res.status === 401 && !path.startsWith('/api/auth/')) {
+    clearSession();
+  }
   if (!res.ok) {
     const details = Array.isArray(data?.details) ? ` ${data.details.join(' ')}` : '';
     throw new Error((data?.error || 'Error en la solicitud') + details);
@@ -305,9 +338,63 @@ function handleStaticApi(path, options = {}) {
   const method = (options.method || 'GET').toUpperCase();
   const body = options.body ? JSON.parse(options.body) : {};
   const db = readLocalDb();
-  const actor = db.users.find((u) => u.id === state.activeUserId) || db.users[0];
+  if (!db.sessions) db.sessions = {};
+
+  if (path === '/api/auth/login' && method === 'POST') {
+    const email = String(body.email || '').trim().toLowerCase();
+    const user = db.users.find((u) => u.email.toLowerCase() === email);
+    if (!user || user.passwordHash !== simpleHash(body.password)) {
+      throw new Error('Credenciales inválidas.');
+    }
+    const token = crypto.randomUUID();
+    db.sessions[token] = user.id;
+    writeLocalDb(db);
+    const { passwordHash: _p, ...safeUser } = user;
+    return { token, user: safeUser };
+  }
+
+  if (path === '/api/auth/register' && method === 'POST') {
+    const email = String(body.email || '').trim().toLowerCase();
+    if (!body.name || !email || !body.password || String(body.password).length < 6) {
+      throw new Error('Nombre, correo y contraseña (mínimo 6 caracteres) son obligatorios.');
+    }
+    if (db.users.some((u) => u.email.toLowerCase() === email)) {
+      throw new Error('Ya existe un usuario con ese correo.');
+    }
+    const user = {
+      id: crypto.randomUUID(),
+      name: String(body.name).trim(),
+      email,
+      passwordHash: simpleHash(body.password),
+      role: 'Desarrollador',
+      assignedProjectIds: [],
+    };
+    db.users.push(user);
+    const token = crypto.randomUUID();
+    db.sessions[token] = user.id;
+    db.changeHistory.unshift({ id: crypto.randomUUID(), timestamp: new Date().toISOString(), actor: user.name, detail: `Usuario ${user.name} registrado` });
+    writeLocalDb(db);
+    const { passwordHash: _p, ...safeUser } = user;
+    return { token, user: safeUser };
+  }
+
+  if (path === '/api/auth/logout' && method === 'POST') {
+    delete db.sessions[state.authToken];
+    writeLocalDb(db);
+    return { loggedOut: true };
+  }
+
+  const sessionUserId = db.sessions[state.authToken];
+  const actorRaw = db.users.find((u) => u.id === sessionUserId);
+  const actor = actorRaw ? (({ passwordHash: _p, ...s }) => s)(actorRaw) : null;
+
+  if (path === '/api/auth/me' && method === 'GET') {
+    if (!actor) throw new Error('No autenticado.');
+    return { user: actor };
+  }
 
   const checkPerm = (perm) => {
+    if (!actor) throw new Error('No autenticado.');
     if (!hasPermission(actor.role, perm)) {
       throw new Error(`Permiso denegado para el rol "${actor.role}" (requiere: ${perm}).`);
     }
@@ -336,14 +423,25 @@ function handleStaticApi(path, options = {}) {
     };
   }
 
-  if (path === '/api/users' && method === 'GET') return { users: db.users };
+  if (path === '/api/users' && method === 'GET') {
+    if (!actor) throw new Error('No autenticado.');
+    return { users: db.users.map(({ passwordHash: _p, ...s }) => s) };
+  }
 
   if (path === '/api/users' && method === 'POST') {
     checkPerm('users:manage');
-    const user = { id: crypto.randomUUID(), name: body.name, email: body.email, role: body.role, assignedProjectIds: [] };
+    const user = {
+      id: crypto.randomUUID(),
+      name: body.name,
+      email: String(body.email).trim().toLowerCase(),
+      passwordHash: simpleHash(body.password || 'Temp1234!'),
+      role: body.role,
+      assignedProjectIds: [],
+    };
     db.users.push(user);
     writeLocalDb(db);
-    return { user };
+    const { passwordHash: _p, ...safeUser } = user;
+    return { user: safeUser };
   }
 
   const userRoleMatch = path.match(/^\/api\/users\/([^/]+)\/role$/);
@@ -353,13 +451,20 @@ function handleStaticApi(path, options = {}) {
     if (!u) throw new Error('Usuario no encontrado.');
     u.role = body.role;
     writeLocalDb(db);
-    return { user: u };
+    const { passwordHash: _p, ...safeUser } = u;
+    return { user: safeUser };
   }
 
   if (path === '/api/dashboard' && method === 'GET') {
+    if (!actor) throw new Error('No autenticado.');
     const aseStd = db.standards.find((s) => s.id === 'std-ase-12');
     const ver = db.standardVersions.find((v) => v.id === aseStd?.currentVersionId) || db.standardVersions[0];
+    const myProjects = db.projects.filter((p) => p.owner === actor.name || (actor.assignedProjectIds || []).includes(p.id));
+    const myPendingActions = db.correctiveActions.filter((a) => a.owner === actor.name && a.status !== 'completada');
+    const myAudits = db.audits.filter((a) => a.auditor === actor.name);
+    const myRecentActivity = db.changeHistory.filter((h) => h.actor === actor.name).slice(0, 8);
     return {
+      user: actor,
       standardName: 'ASE 1.2 — AI Software Engineering',
       standardVersion: ver?.versionNumber || '1.2',
       approvalStatus: ver?.approvalStatus || 'Borrador',
@@ -368,6 +473,11 @@ function handleStaticApi(path, options = {}) {
       auditsCount: db.audits.length,
       pendingReviewCount: db.projects.filter((p) => p.status === 'En revisión' || !db.audits.some((a) => a.projectId === p.id)).length,
       openCriticalFindingsCount: db.auditFindings.filter((f) => f.severity === 'critico' && f.status !== 'cerrado').length,
+      myProjectsCount: myProjects.length,
+      myProjects: myProjects.slice(0, 5),
+      myPendingActions,
+      myAuditsCount: myAudits.length,
+      myRecentActivity,
       recentActivity: db.changeHistory.slice(0, 12),
     };
   }
@@ -608,12 +718,10 @@ function setWizardStep(step) {
 
 /* RENDERERS */
 function renderUsersSelector() {
-  els.activeUserSelect.innerHTML = state.users
-    .map((u) => `<option value="${escapeHtml(u.id)}">${escapeHtml(u.name)} (${escapeHtml(u.role)})</option>`)
-    .join('');
-  els.activeUserSelect.value = state.activeUserId;
   const user = getActiveUser();
-  els.activeRoleBadge.innerHTML = `<span class="badge">${escapeHtml(user.role)}</span><span>Permisos activos</span>`;
+  if (els.sessionUserName) els.sessionUserName.textContent = user.name;
+  if (els.sessionUserEmail) els.sessionUserEmail.textContent = user.email;
+  if (els.sessionUserRole) els.sessionUserRole.textContent = user.role;
 
   els.usersList.innerHTML = state.users
     .map(
@@ -651,12 +759,37 @@ function renderUsersSelector() {
 function renderDashboard() {
   const d = state.dashboard;
   if (!d) return;
+  const user = d.user || getActiveUser();
+  if (els.dashRoleEyebrow) els.dashRoleEyebrow.textContent = `Dashboard Personal · Rol: ${user.role}`;
+  if (els.dashWelcomeTitle) els.dashWelcomeTitle.textContent = `Hola, ${user.name}`;
+  if (els.dashWelcomeSub) {
+    const roleHints = {
+      Administrador: 'Control de estándares normativos, aprobación de versiones, usuarios y supervisión global.',
+      Auditor: 'Evaluación técnica ASE-AUD-01, registro de hallazgos críticos y emisión de informes.',
+      Desarrollador: 'Gestión de tus proyectos asignados, configuración de agente IA y acciones correctivas.',
+      Consulta: 'Lectura de estándares aprobados, proyectos permitidos e informes de auditoría.',
+    };
+    els.dashWelcomeSub.textContent = roleHints[user.role] || '';
+  }
+
   els.dashboardKpis.innerHTML = `
+    <div class="kpi-card"><div><span class="kpi-label">Mis proyectos</span><span class="kpi-value">${d.myProjectsCount ?? 0}</span><small class="muted">Total plataforma: ${d.projectsCount}</small></div></div>
+    <div class="kpi-card"><div><span class="kpi-label">Mis tareas / acciones</span><span class="kpi-value">${(d.myPendingActions || []).length}</span><small class="muted">Pendientes asignadas</small></div></div>
     <div class="kpi-card"><div><span class="kpi-label">Estándar activo</span><span class="kpi-value">ASE ${escapeHtml(d.standardVersion)}</span><small class="badge ${d.approvalStatus === 'Aprobado' ? 'badge-aprobado' : 'badge-observaciones'}">${escapeHtml(d.approvalStatus)}</small></div></div>
-    <div class="kpi-card"><div><span class="kpi-label">Proyectos</span><span class="kpi-value">${d.projectsCount}</span><small class="muted">Pendientes revisión: ${d.pendingReviewCount}</small></div></div>
-    <div class="kpi-card"><div><span class="kpi-label">Agentes IA</span><span class="kpi-value">${d.agentsConfigured}</span><small class="muted">Auditorías: ${d.auditsCount}</small></div></div>
-    <div class="kpi-card"><div><span class="kpi-label">Críticos abiertos</span><span class="kpi-value" style="color:${d.openCriticalFindingsCount > 0 ? '#ef4444' : '#22c55e'}">${d.openCriticalFindingsCount}</span><small class="muted">Bloqueantes ASE-AUD-01</small></div></div>
+    <div class="kpi-card"><div><span class="kpi-label">Críticos abiertos</span><span class="kpi-value" style="color:${d.openCriticalFindingsCount > 0 ? '#ef4444' : '#22c55e'}">${d.openCriticalFindingsCount}</span><small class="muted">Auditorías totales: ${d.auditsCount}</small></div></div>
   `;
+
+  const myProjHtml = (d.myProjects || []).length > 0
+    ? d.myProjects.map((p) => `<div class="activity-item"><strong>${escapeHtml(p.name)}</strong> · Riesgo ${escapeHtml(p.riskLevel.toUpperCase())} · ${escapeHtml(p.status || 'En diseño')}</div>`).join('')
+    : '<p class="muted">No tienes proyectos asignados como responsable aún.</p>';
+  const myActHtml = (d.myPendingActions || []).length > 0
+    ? d.myPendingActions.map((a) => `<div class="activity-item"><strong>Acción pendiente:</strong> ${escapeHtml(a.description)}</div>`).join('')
+    : '';
+  els.dashboardMyWorkspace.innerHTML = `${myProjHtml}${myActHtml ? `<div style="margin-top:0.6rem">${myActHtml}</div>` : ''}`;
+
+  els.dashboardMyActivity.innerHTML = (d.myRecentActivity || [])
+    .map((a) => `<div class="activity-item">${escapeHtml(a.detail)}<div class="muted"><small>${escapeHtml(new Date(a.timestamp).toLocaleString())}</small></div></div>`)
+    .join('') || '<p class="muted">Aún no has registrado acciones en esta cuenta.</p>';
 
   els.dashboardStandardsList.innerHTML = state.standards
     .map((s) => {
@@ -1152,6 +1285,22 @@ async function refreshAll() {
   renderAuditControls();
 }
 
+function setSession(token, user) {
+  state.authToken = token;
+  state.currentUser = user;
+  localStorage.setItem(AUTH_TOKEN_KEY, token);
+  els.authScreen.classList.add('hidden');
+  els.appShell.classList.remove('hidden');
+}
+
+function clearSession() {
+  state.authToken = '';
+  state.currentUser = null;
+  localStorage.removeItem(AUTH_TOKEN_KEY);
+  els.appShell.classList.add('hidden');
+  els.authScreen.classList.remove('hidden');
+}
+
 async function init() {
   try {
     await detectMode();
@@ -1161,23 +1310,96 @@ async function init() {
     els.selectProjectStatus.innerHTML = PROJECT_STATUSES.map((s) => `<option value="${escapeHtml(s)}">${escapeHtml(s)}</option>`).join('');
     renderTechSelectors();
     renderProportionalityPreview();
-    await refreshAll();
+
+    if (state.authToken) {
+      try {
+        const { user } = await api('/api/auth/me');
+        setSession(state.authToken, user);
+        await refreshAll();
+        return;
+      } catch {
+        clearSession();
+      }
+    } else {
+      clearSession();
+    }
   } catch (err) {
-    showAlert(`Error al inicializar: ${err.message}`, 'error');
+    showAuthAlert(`Error al inicializar: ${err.message}`, 'error');
   }
 }
+
+/* EVENTOS DE AUTENTICACIÓN */
+els.authTabLogin?.addEventListener('click', () => {
+  els.authTabLogin.classList.add('active');
+  els.authTabRegister.classList.remove('active');
+  els.loginForm.classList.remove('hidden');
+  els.registerForm.classList.add('hidden');
+});
+
+els.authTabRegister?.addEventListener('click', () => {
+  els.authTabRegister.classList.add('active');
+  els.authTabLogin.classList.remove('active');
+  els.registerForm.classList.remove('hidden');
+  els.loginForm.classList.add('hidden');
+});
+
+document.querySelectorAll('.demo-btn').forEach((btn) => {
+  btn.addEventListener('click', async () => {
+    document.getElementById('login-email').value = btn.dataset.email;
+    document.getElementById('login-password').value = btn.dataset.pass;
+    els.loginForm.requestSubmit();
+  });
+});
+
+els.loginForm?.addEventListener('submit', async (e) => {
+  e.preventDefault();
+  try {
+    const { token, user } = await api('/api/auth/login', {
+      method: 'POST',
+      body: JSON.stringify({
+        email: document.getElementById('login-email').value,
+        password: document.getElementById('login-password').value,
+      }),
+    });
+    setSession(token, user);
+    await refreshAll();
+    showAlert(`Bienvenido, ${user.name} (${user.role}).`);
+  } catch (err) {
+    showAuthAlert(err.message, 'error');
+  }
+});
+
+els.registerForm?.addEventListener('submit', async (e) => {
+  e.preventDefault();
+  try {
+    const { token, user } = await api('/api/auth/register', {
+      method: 'POST',
+      body: JSON.stringify({
+        name: document.getElementById('reg-name').value,
+        email: document.getElementById('reg-email').value,
+        password: document.getElementById('reg-password').value,
+      }),
+    });
+    els.registerForm.reset();
+    setSession(token, user);
+    await refreshAll();
+    showAlert(`Cuenta creada. Bienvenido, ${user.name}.`);
+  } catch (err) {
+    showAuthAlert(err.message, 'error');
+  }
+});
+
+els.btnLogout?.addEventListener('click', async () => {
+  try {
+    await api('/api/auth/logout', { method: 'POST' });
+  } catch { /* ignorar */ }
+  clearSession();
+});
 
 /* EVENTOS */
 els.tabs.forEach((btn) => btn.addEventListener('click', () => switchTab(btn.dataset.tab)));
 els.dashGoStandard.addEventListener('click', () => switchTab('standard'));
 els.dashGoAudit.addEventListener('click', () => switchTab('audits'));
-
-els.activeUserSelect.addEventListener('change', async (e) => {
-  state.activeUserId = e.target.value;
-  const u = getActiveUser();
-  showAlert(`Sesión cambiada a ${u.name} (${u.role}).`);
-  await refreshAll();
-});
 
 els.btnOpenUsersModal.addEventListener('click', () => els.usersModal.classList.remove('hidden'));
 els.btnCloseUsers.addEventListener('click', () => els.usersModal.classList.add('hidden'));
@@ -1189,6 +1411,7 @@ els.userCreateForm.addEventListener('submit', async (e) => {
       body: JSON.stringify({
         name: document.getElementById('new-user-name').value,
         email: document.getElementById('new-user-email').value,
+        password: document.getElementById('new-user-password').value,
         role: document.getElementById('new-user-role').value,
       }),
     });

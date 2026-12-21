@@ -112,13 +112,16 @@ function serveStatic(reqPath, res) {
   res.end(content);
 }
 
+function extractBearerToken(req) {
+  const auth = req.headers.authorization || '';
+  if (auth.startsWith('Bearer ')) return auth.slice(7).trim();
+  return '';
+}
+
 function resolveActor(req, store) {
-  const headerId = req.headers['x-ase-user'];
-  if (!headerId) {
-    return store.getUserById('usr-admin') || { id: 'usr-admin', name: 'Sistema', role: 'Administrador' };
-  }
-  const user = store.getUserById(String(headerId));
-  return user || null;
+  const token = extractBearerToken(req);
+  if (!token) return null;
+  return store.getUserByToken(token);
 }
 
 function requirePerm(actor, permission, res) {
@@ -175,7 +178,57 @@ export function createAppServer(options = {}) {
         return;
       }
 
+      // AUTENTICACIÓN (LOGIN, REGISTRO, LOGOUT, SESIÓN)
+      if (pathname === '/api/auth/login' && method === 'POST') {
+        const body = await readJsonBody(req);
+        if (!body.email || !body.password) {
+          sendJson(res, 400, { error: 'Correo y contraseña requeridos.' });
+          return;
+        }
+        const session = store.authenticate(body.email, body.password);
+        if (!session) {
+          sendJson(res, 401, { error: 'Credenciales inválidas.' });
+          return;
+        }
+        sendJson(res, 200, session);
+        return;
+      }
+
+      if (pathname === '/api/auth/register' && method === 'POST') {
+        const body = await readJsonBody(req);
+        if (!body.name || !body.email || !body.password || String(body.password).length < 6) {
+          sendJson(res, 400, { error: 'Nombre, correo y contraseña (mínimo 6 caracteres) son obligatorios.' });
+          return;
+        }
+        // El registro público siempre asigna el rol Desarrollador por seguridad
+        const created = store.createUser({
+          name: body.name,
+          email: body.email,
+          password: body.password,
+          role: 'Desarrollador',
+        });
+        if (created.error) {
+          sendJson(res, created.status, { error: created.error });
+          return;
+        }
+        const session = store.authenticate(body.email, body.password);
+        sendJson(res, 201, session);
+        return;
+      }
+
+      if (pathname === '/api/auth/logout' && method === 'POST') {
+        store.revokeToken(extractBearerToken(req));
+        sendJson(res, 200, { loggedOut: true });
+        return;
+      }
+
       const actor = resolveActor(req, store);
+
+      if (pathname === '/api/auth/me' && method === 'GET') {
+        if (!actor) { sendJson(res, 401, { error: 'No autenticado.' }); return; }
+        sendJson(res, 200, { user: actor });
+        return;
+      }
 
       if (pathname === '/api/dashboard' && method === 'GET') {
         if (!requirePerm(actor, 'standards:read', res)) return;
@@ -190,7 +243,17 @@ export function createAppServer(options = {}) {
           (p) => p.status === 'En revisión' || !db.audits.some((a) => a.projectId === p.id),
         );
 
+        const myProjects = db.projects.filter(
+          (p) => p.owner === actor.name || (actor.assignedProjectIds || []).includes(p.id),
+        );
+        const myPendingActions = db.correctiveActions.filter(
+          (a) => a.owner === actor.name && a.status !== 'completada',
+        );
+        const myAudits = db.audits.filter((a) => a.auditor === actor.name);
+        const myRecentActivity = db.changeHistory.filter((h) => h.actor === actor.name).slice(0, 8);
+
         sendJson(res, 200, {
+          user: actor,
           standardName: 'ASE 1.2 — AI Software Engineering',
           standardVersion: currentVer?.versionNumber || '1.2',
           approvalStatus: currentVer?.approvalStatus || 'Borrador',
@@ -199,6 +262,11 @@ export function createAppServer(options = {}) {
           auditsCount: db.audits.length,
           pendingReviewCount: pendingReviewProjects.length,
           openCriticalFindingsCount: openCriticalFindings.length,
+          myProjectsCount: myProjects.length,
+          myProjects: myProjects.slice(0, 5),
+          myPendingActions,
+          myAuditsCount: myAudits.length,
+          myRecentActivity,
           recentActivity: db.changeHistory.slice(0, 12),
         });
         return;
@@ -206,6 +274,7 @@ export function createAppServer(options = {}) {
 
       // USUARIOS Y ROLES
       if (pathname === '/api/users' && method === 'GET') {
+        if (!actor) { sendJson(res, 401, { error: 'No autenticado.' }); return; }
         sendJson(res, 200, { users: store.listUsers(), roles: ROLES_PERMISSIONS });
         return;
       }
@@ -217,8 +286,9 @@ export function createAppServer(options = {}) {
           sendJson(res, 400, { error: 'Nombre, email y rol válido son obligatorios.' });
           return;
         }
-        const user = store.createUser(body, actor);
-        sendJson(res, 201, { user });
+        const resCreate = store.createUser(body, actor);
+        if (resCreate.error) { sendJson(res, resCreate.status, { error: resCreate.error }); return; }
+        sendJson(res, 201, { user: resCreate.user });
         return;
       }
 
