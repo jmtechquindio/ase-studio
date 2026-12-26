@@ -14,9 +14,13 @@ import {
   RISK_LEVELS,
   ROLES_PERMISSIONS,
   TECH_DATABASES,
+  TECH_DEVOPS,
   TECH_FRAMEWORKS,
   TECH_INFRA,
   TECH_LANGUAGES,
+  TECH_SECURITY,
+  TECH_TESTING,
+  TECH_UTILITIES,
   VERSION_STATUSES,
   buildAgentMasterPrompt,
   computeSectionDiff,
@@ -48,11 +52,16 @@ const state = {
   stdSearch: '',
   stdLevelFilter: 'all',
   wizardStep: 1,
+  techFilter: '',
   selectedTech: {
     languages: new Set(),
     frameworks: new Set(),
     databases: new Set(),
     infrastructure: new Set(),
+    utilities: new Set(),
+    testingTools: new Set(),
+    securityTools: new Set(),
+    devopsTools: new Set(),
   },
   activeAutonomy: 2,
   activeDocs: null,
@@ -109,6 +118,12 @@ const els = {
   chipsFrameworks: document.getElementById('chips-frameworks'),
   chipsDatabases: document.getElementById('chips-databases'),
   chipsInfra: document.getElementById('chips-infra'),
+  chipsUtilities: document.getElementById('chips-utilities'),
+  chipsTesting: document.getElementById('chips-testing'),
+  chipsSecurity: document.getElementById('chips-security'),
+  chipsDevops: document.getElementById('chips-devops'),
+  techFilterInput: document.getElementById('tech-filter-input'),
+  btnClearTech: document.getElementById('btn-clear-tech'),
   techStackSummary: document.getElementById('tech-stack-summary'),
   projectSearch: document.getElementById('project-search'),
   riskFilterPills: document.querySelectorAll('#risk-filter-pills .filter-pill'),
@@ -418,6 +433,10 @@ function handleStaticApi(path, options = {}) {
         frameworks: TECH_FRAMEWORKS,
         databases: TECH_DATABASES,
         infrastructure: TECH_INFRA,
+        utilities: TECH_UTILITIES,
+        testingTools: TECH_TESTING,
+        securityTools: TECH_SECURITY,
+        devopsTools: TECH_DEVOPS,
       },
       proportionalityMatrix: PROPORTIONALITY_MATRIX,
     };
@@ -1439,21 +1458,31 @@ function renderTechSelectors() {
     frameworks: TECH_FRAMEWORKS,
     databases: TECH_DATABASES,
     infrastructure: TECH_INFRA,
+    utilities: TECH_UTILITIES,
+    testingTools: TECH_TESTING,
+    securityTools: TECH_SECURITY,
+    devopsTools: TECH_DEVOPS,
   };
+  const q = state.techFilter.toLowerCase();
   const groups = [
     { el: els.chipsLanguages, key: 'languages', items: catalog.languages },
     { el: els.chipsFrameworks, key: 'frameworks', items: catalog.frameworks },
     { el: els.chipsDatabases, key: 'databases', items: catalog.databases },
     { el: els.chipsInfra, key: 'infrastructure', items: catalog.infrastructure },
+    { el: els.chipsUtilities, key: 'utilities', items: catalog.utilities },
+    { el: els.chipsTesting, key: 'testingTools', items: catalog.testingTools },
+    { el: els.chipsSecurity, key: 'securityTools', items: catalog.securityTools },
+    { el: els.chipsDevops, key: 'devopsTools', items: catalog.devopsTools },
   ];
   for (const g of groups) {
     if (!g.el) continue;
-    g.el.innerHTML = g.items
+    const filtered = (g.items || []).filter((item) => !q || item.toLowerCase().includes(q));
+    g.el.innerHTML = filtered
       .map((item) => {
         const active = state.selectedTech[g.key].has(item) ? 'active' : '';
         return `<button type="button" class="tech-chip ${active}" data-group="${g.key}" data-val="${escapeHtml(item)}">${escapeHtml(item)}</button>`;
       })
-      .join('');
+      .join('') || '<small class="muted">Sin coincidencias</small>';
     g.el.querySelectorAll('.tech-chip').forEach((btn) => {
       btn.addEventListener('click', () => {
         const set = state.selectedTech[btn.dataset.group];
@@ -1474,13 +1503,86 @@ function updateTechStackSummary() {
     ...state.selectedTech.frameworks,
     ...state.selectedTech.databases,
     ...state.selectedTech.infrastructure,
+    ...state.selectedTech.utilities,
+    ...state.selectedTech.testingTools,
+    ...state.selectedTech.securityTools,
+    ...state.selectedTech.devopsTools,
   ];
   const extra = els.projectForm?.elements?.stack?.value?.trim();
   if (extra) all.push(extra);
   els.techStackSummary.innerHTML = all.length > 0
-    ? `<strong>Stack seleccionado:</strong> ${escapeHtml(all.join(' · '))}`
+    ? `<strong>Stack seleccionado (${all.length}):</strong> ${escapeHtml(all.join(' · '))}`
     : '<strong>Stack seleccionado:</strong> <span class="muted">Ninguno seleccionado aún (puedes elegir uno o varios arriba).</span>';
 }
+
+const TECH_PRESETS = {
+  'fullstack-ts': {
+    languages: ['TypeScript', 'SQL'],
+    frameworks: ['Next.js', 'React'],
+    databases: ['PostgreSQL'],
+    infrastructure: ['Vercel'],
+    utilities: ['TailwindCSS', 'Zod / Valibot', 'Prisma ORM', 'ESLint + Prettier'],
+    testingTools: ['Vitest', 'Playwright (E2E)'],
+    securityTools: ['JWT / OAuth 2.0', 'RBAC (Control por Roles)'],
+    devopsTools: ['Git + Conventional Commits', 'GitHub Actions (CI/CD)'],
+  },
+  'python-ai': {
+    languages: ['Python', 'SQL'],
+    frameworks: ['Django / FastAPI'],
+    databases: ['PostgreSQL', 'Redis'],
+    infrastructure: ['Docker / Contenedores'],
+    utilities: ['Swagger / OpenAPI'],
+    testingTools: ['Pytest'],
+    securityTools: ['JWT / OAuth 2.0', 'Rate Limiting'],
+    devopsTools: ['Poetry / uv', 'Docker Compose', 'GitHub Actions (CI/CD)'],
+  },
+  'node-light': {
+    languages: ['JavaScript (Node.js)', 'HTML5 / CSS3'],
+    frameworks: ['Vanilla HTML/CSS/JS'],
+    databases: ['JSON / LocalStorage'],
+    infrastructure: ['GitHub Pages'],
+    utilities: [],
+    testingTools: ['Node Test Runner'],
+    securityTools: ['Argon2 / Bcrypt / Scrypt', 'RBAC (Control por Roles)'],
+    devopsTools: ['Git + Conventional Commits', 'npm / pnpm / bun'],
+  },
+  'flutter-mobile': {
+    languages: ['Dart', 'SQL'],
+    frameworks: ['Flutter'],
+    databases: ['Supabase', 'SQLite'],
+    infrastructure: ['AWS / GCP / Azure'],
+    utilities: ['i18n (Multilenguaje)'],
+    testingTools: ['Axe / Lighthouse (A11y)'],
+    securityTools: ['JWT / OAuth 2.0'],
+    devopsTools: ['Git + Conventional Commits', 'GitHub Actions (CI/CD)'],
+  },
+};
+
+function clearTechSelections() {
+  for (const key of Object.keys(state.selectedTech)) {
+    state.selectedTech[key] = new Set();
+  }
+  renderTechSelectors();
+}
+
+els.techFilterInput?.addEventListener('input', (e) => {
+  state.techFilter = e.target.value;
+  renderTechSelectors();
+});
+
+els.btnClearTech?.addEventListener('click', clearTechSelections);
+
+document.querySelectorAll('.preset-stack-btn').forEach((btn) => {
+  btn.addEventListener('click', () => {
+    const preset = TECH_PRESETS[btn.dataset.preset];
+    if (!preset) return;
+    for (const [k, arr] of Object.entries(preset)) {
+      state.selectedTech[k] = new Set(arr);
+    }
+    renderTechSelectors();
+    showAlert(`Preset aplicado: ${btn.textContent.replace('Preset: ', '')}.`);
+  });
+});
 
 els.projectForm?.elements?.stack?.addEventListener('input', updateTechStackSummary);
 
@@ -1490,6 +1592,10 @@ els.btnFillTemplate.addEventListener('click', () => {
   state.selectedTech.frameworks = new Set(['React', 'Express / Fastify']);
   state.selectedTech.databases = new Set(['PostgreSQL']);
   state.selectedTech.infrastructure = new Set(['Cloudflare Workers / Pages']);
+  state.selectedTech.utilities = new Set(['TailwindCSS', 'Zod / Valibot']);
+  state.selectedTech.testingTools = new Set(['Vitest']);
+  state.selectedTech.securityTools = new Set(['JWT / OAuth 2.0', 'RBAC (Control por Roles)']);
+  state.selectedTech.devopsTools = new Set(['Git + Conventional Commits']);
   renderTechSelectors();
   f.elements.techJustification.value = 'Stack tipado y ligero, sin microservicios innecesarios (ASE-ARCH).';
   f.elements.name.value = 'Asistente de Soporte IA';
@@ -1517,11 +1623,14 @@ els.projectForm.addEventListener('submit', async (e) => {
   payload.frameworks = Array.from(state.selectedTech.frameworks);
   payload.databases = Array.from(state.selectedTech.databases);
   payload.infrastructure = Array.from(state.selectedTech.infrastructure);
+  payload.utilities = Array.from(state.selectedTech.utilities);
+  payload.testingTools = Array.from(state.selectedTech.testingTools);
+  payload.securityTools = Array.from(state.selectedTech.securityTools);
+  payload.devopsTools = Array.from(state.selectedTech.devopsTools);
   try {
     const { project } = await api('/api/projects', { method: 'POST', body: JSON.stringify(payload) });
     els.projectForm.reset();
-    state.selectedTech = { languages: new Set(), frameworks: new Set(), databases: new Set(), infrastructure: new Set() };
-    renderTechSelectors();
+    clearTechSelections();
     els.creatorCard.classList.add('hidden');
     showAlert(`Proyecto "${project.name}" creado.`);
     await refreshAll();

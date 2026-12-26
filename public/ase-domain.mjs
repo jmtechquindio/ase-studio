@@ -43,19 +43,35 @@ export const APP_TYPES = [
 export const DATA_CLASSIFICATIONS = ['Público', 'Interno', 'Confidencial', 'Restringido'];
 
 export const TECH_LANGUAGES = [
-  'TypeScript', 'JavaScript (Node.js)', 'Python', 'Go', 'Java', 'C# (.NET)', 'PHP', 'Rust', 'Dart', 'Swift', 'Kotlin', 'SQL',
+  'TypeScript', 'JavaScript (Node.js)', 'Python', 'Go', 'Java', 'C# (.NET)', 'PHP', 'Rust', 'Dart', 'Swift', 'Kotlin', 'Ruby', 'SQL', 'HTML5 / CSS3',
 ];
 
 export const TECH_FRAMEWORKS = [
-  'React', 'Next.js', 'Vue / Nuxt', 'Angular', 'SvelteKit', 'Express / Fastify', 'NestJS', 'Django / FastAPI', 'Spring Boot', 'Laravel', 'Flutter', 'Vanilla HTML/CSS/JS',
+  'React', 'Next.js', 'Astro', 'Vue / Nuxt', 'Angular', 'SvelteKit', 'Express / Fastify', 'Hono', 'NestJS', 'Django / FastAPI', 'Flask', 'Spring Boot', 'Laravel', 'Flutter', 'React Native', 'Vanilla HTML/CSS/JS',
 ];
 
 export const TECH_DATABASES = [
-  'PostgreSQL', 'MySQL / MariaDB', 'SQLite', 'MongoDB', 'Redis', 'Supabase', 'Cloudflare D1 / KV', 'JSON / LocalStorage', 'Sin base de datos',
+  'PostgreSQL', 'MySQL / MariaDB', 'SQLite', 'MongoDB', 'Redis', 'Supabase', 'Firebase / Firestore', 'Cloudflare D1 / KV', 'DynamoDB', 'JSON / LocalStorage', 'Sin base de datos',
 ];
 
 export const TECH_INFRA = [
-  'Cloudflare Workers / Pages', 'Vercel', 'Netlify', 'Docker / Contenedores', 'AWS / GCP / Azure', 'VPS / Linux', 'GitHub Pages',
+  'Cloudflare Workers / Pages', 'Vercel', 'Netlify', 'Docker / Contenedores', 'Kubernetes', 'AWS / GCP / Azure', 'Railway / Render', 'VPS / Linux', 'GitHub Pages',
+];
+
+export const TECH_UTILITIES = [
+  'TailwindCSS', 'Zod / Valibot', 'Prisma ORM', 'Drizzle ORM', 'SQLAlchemy', 'Swagger / OpenAPI', 'GraphQL / tRPC', 'WebSockets / Socket.io', 'ESLint + Prettier', 'Stripe / Pasarela de Pagos', 'i18n (Multilenguaje)',
+];
+
+export const TECH_TESTING = [
+  'Vitest', 'Jest', 'Node Test Runner', 'Playwright (E2E)', 'Cypress', 'Pytest', 'JUnit', 'Supertest', 'k6 (Carga)', 'Axe / Lighthouse (A11y)',
+];
+
+export const TECH_SECURITY = [
+  'JWT / OAuth 2.0', 'Cookies HttpOnly / Sesiones', 'RBAC (Control por Roles)', 'Argon2 / Bcrypt / Scrypt', 'Rate Limiting', 'Helmet / CSP / CORS estricto', 'Clerk / Auth0 / Supabase Auth', 'Turnstile / Anti-Bot',
+];
+
+export const TECH_DEVOPS = [
+  'Git + Conventional Commits', 'GitHub Actions (CI/CD)', 'npm / pnpm / bun', 'Docker Compose', 'Poetry / uv', 'Sentry / Observabilidad', 'Logs estructurados JSON', 'Terraform / IaC',
 ];
 
 export const PROJECT_STATUSES = ['En diseño', 'En desarrollo', 'En revisión', 'Aprobado', 'En producción'];
@@ -186,9 +202,22 @@ export function validateProjectInput(input) {
   const frameworks = normalizeList(input?.frameworks);
   const databases = normalizeList(input?.databases);
   const infrastructure = normalizeList(input?.infrastructure);
+  const utilities = normalizeList(input?.utilities);
+  const testingTools = normalizeList(input?.testingTools);
+  const securityTools = normalizeList(input?.securityTools);
+  const devopsTools = normalizeList(input?.devopsTools);
   const techJustification = typeof input?.techJustification === 'string' ? input.techJustification.trim() : '';
 
-  const combinedParts = [...languages, ...frameworks, ...databases, ...infrastructure];
+  const combinedParts = [
+    ...languages,
+    ...frameworks,
+    ...databases,
+    ...infrastructure,
+    ...utilities,
+    ...testingTools,
+    ...securityTools,
+    ...devopsTools,
+  ];
   if (stack) combinedParts.push(stack);
   const resolvedStack = combinedParts.length > 0 ? Array.from(new Set(combinedParts)).join(', ') : 'Por definir';
 
@@ -206,6 +235,10 @@ export function validateProjectInput(input) {
       frameworks,
       databases,
       infrastructure,
+      utilities,
+      testingTools,
+      securityTools,
+      devopsTools,
       techJustification,
       owner: owner || 'Equipo de Ingeniería',
       platform: platform || 'Web',
@@ -547,7 +580,7 @@ ${bullet(project.acceptanceCriteria, 'Cada funcionalidad debe contar con criteri
   const architecture = `# ARCHITECTURE.md — ${project.name}
 
 - **Stack seleccionado:** ${project.stack}
-${project.languages?.length ? `- **Lenguajes:** ${project.languages.join(', ')}\n` : ''}${project.frameworks?.length ? `- **Frameworks / Librerías:** ${project.frameworks.join(', ')}\n` : ''}${project.databases?.length ? `- **Base de datos / Persistencia:** ${project.databases.join(', ')}\n` : ''}${project.infrastructure?.length ? `- **Infraestructura / Despliegue:** ${project.infrastructure.join(', ')}\n` : ''}${project.techJustification ? `- **Justificación tecnológica:** ${project.techJustification}\n` : ''}- **Principio ASE-ARCH:** Preferir soluciones simples, modulares y justificadas.
+${project.languages?.length ? `- **Lenguajes:** ${project.languages.join(', ')}\n` : ''}${project.frameworks?.length ? `- **Frameworks / Librerías:** ${project.frameworks.join(', ')}\n` : ''}${project.databases?.length ? `- **Base de datos / Persistencia:** ${project.databases.join(', ')}\n` : ''}${project.infrastructure?.length ? `- **Infraestructura / Despliegue:** ${project.infrastructure.join(', ')}\n` : ''}${project.utilities?.length ? `- **Utilidades / ORMs / Estilos:** ${project.utilities.join(', ')}\n` : ''}${project.testingTools?.length ? `- **Herramientas QA / Testing:** ${project.testingTools.join(', ')}\n` : ''}${project.securityTools?.length ? `- **Seguridad / Auth:** ${project.securityTools.join(', ')}\n` : ''}${project.devopsTools?.length ? `- **DevOps / CI-CD / Paquetes:** ${project.devopsTools.join(', ')}\n` : ''}${project.techJustification ? `- **Justificación tecnológica:** ${project.techJustification}\n` : ''}- **Principio ASE-ARCH:** Preferir soluciones simples, modulares y justificadas.
 
 ## Entidades / Modelo de datos preliminar
 ${bullet(project.entities, 'Por definir entidades y relaciones.')}
