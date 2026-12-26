@@ -128,6 +128,13 @@ const els = {
   projectSearch: document.getElementById('project-search'),
   riskFilterPills: document.querySelectorAll('#risk-filter-pills .filter-pill'),
   projectsList: document.getElementById('projects-list'),
+  wizardProgressFill: document.getElementById('wizard-progress-fill'),
+  coachTitle: document.getElementById('coach-title'),
+  coachMessage: document.getElementById('coach-message'),
+  btnCoachSuggest: document.getElementById('btn-coach-suggest'),
+  copilotAppName: document.getElementById('copilot-app-name'),
+  copilotAppMeta: document.getElementById('copilot-app-meta'),
+  copilotChecklist: document.getElementById('copilot-checklist'),
   // Standard & Versions
   standardSearch: document.getElementById('standard-search'),
   standardLevelFilter: document.querySelectorAll('#standard-level-filter .filter-pill'),
@@ -734,10 +741,60 @@ function switchTab(tabName) {
   els.panels.forEach((panel) => panel.classList.toggle('active', panel.id === `tab-${tabName}`));
 }
 
+const WIZARD_COACH_STEPS = {
+  1: {
+    title: 'Paso 1: Elige tus lenguajes, frameworks y utilidades',
+    msg: 'Define con qué herramientas construirás el sistema. Usa un preset rápido o combina lenguajes, frameworks, BD, QA y DevOps.',
+  },
+  2: {
+    title: 'Paso 2: Diagnóstico, propósito y clasificación de riesgo',
+    msg: 'Describe el problema que resuelves y justifica el nivel de riesgo (Bajo, Medio o Alto) para calcular los controles ASE 1.2.',
+  },
+  3: {
+    title: 'Paso 3: Usuarios, requisitos y reglas de negocio',
+    msg: 'Define qué debe hacer la app y cómo validarás que funciona. Puedes usar los botones de "Agregar rápido" para avanzar en segundos.',
+  },
+  4: {
+    title: 'Paso 4: Modelo de datos y controles de seguridad',
+    msg: 'Enumera las entidades principales y los controles de seguridad mínimos antes de generar toda la documentación del proyecto.',
+  },
+};
+
 function setWizardStep(step) {
   state.wizardStep = step;
   els.stepPills.forEach((p) => p.classList.toggle('active', Number(p.dataset.step) === step));
   els.wizardSteps.forEach((s) => s.classList.toggle('active', Number(s.dataset.step) === step));
+  if (els.wizardProgressFill) els.wizardProgressFill.style.width = `${step * 25}%`;
+  const coach = WIZARD_COACH_STEPS[step];
+  if (coach && els.coachTitle && els.coachMessage) {
+    els.coachTitle.textContent = coach.title;
+    els.coachMessage.textContent = coach.msg;
+  }
+  updateWizardCopilot();
+}
+
+function updateWizardCopilot() {
+  if (!els.copilotChecklist || !els.projectForm) return;
+  const f = els.projectForm.elements;
+  const name = f.name?.value?.trim() || 'Tu nueva aplicación';
+  const risk = (f.riskLevel?.value || 'medio').toUpperCase();
+  const appType = f.appType?.value || 'Aplicación Web';
+  const stackCount = Object.values(state.selectedTech).reduce((acc, s) => acc + s.size, 0);
+
+  if (els.copilotAppName) els.copilotAppName.textContent = name;
+  if (els.copilotAppMeta) els.copilotAppMeta.textContent = `${appType} · Riesgo ${risk} · ${stackCount} tecnología(s)`;
+
+  const checks = [
+    { label: 'Stack tecnológico seleccionado', ok: stackCount > 0 || Boolean(f.stack?.value?.trim()) },
+    { label: 'Nombre y descripción del problema', ok: (f.name?.value?.trim().length || 0) >= 3 && (f.description?.value?.trim().length || 0) >= 10 },
+    { label: 'Riesgo justificado (Sección 7)', ok: (f.riskJustification?.value?.trim().length || 0) >= 5 },
+    { label: 'Requisitos o reglas definidos', ok: Boolean(f.requirements?.value?.trim() || f.businessRules?.value?.trim()) },
+    { label: 'Entidades o controles de seguridad', ok: Boolean(f.entities?.value?.trim() || f.securityControls?.value?.trim()) },
+  ];
+
+  els.copilotChecklist.innerHTML = checks
+    .map((c) => `<div class="copilot-item ${c.ok ? 'ok' : ''}"><span>${c.ok ? '✓' : '○'}</span><span>${escapeHtml(c.label)}</span></div>`)
+    .join('');
 }
 
 /* RENDERERS */
@@ -1521,6 +1578,7 @@ function updateTechStackSummary() {
   els.techStackSummary.innerHTML = all.length > 0
     ? `<strong>Stack seleccionado (${all.length}):</strong> ${escapeHtml(all.join(' · '))}`
     : '<strong>Stack seleccionado:</strong> <span class="muted">Ninguno seleccionado aún (puedes elegir uno o varios arriba).</span>';
+  updateWizardCopilot();
 }
 
 const TECH_PRESETS = {
@@ -1593,6 +1651,49 @@ document.querySelectorAll('.preset-stack-btn').forEach((btn) => {
 });
 
 els.projectForm?.elements?.stack?.addEventListener('input', updateTechStackSummary);
+els.projectForm?.addEventListener('input', updateWizardCopilot);
+
+els.btnCoachSuggest?.addEventListener('click', () => {
+  const f = els.projectForm.elements;
+  if (state.wizardStep === 1) {
+    state.selectedTech.languages = new Set(['TypeScript', 'SQL']);
+    state.selectedTech.frameworks = new Set(['React', 'Express / Fastify']);
+    state.selectedTech.databases = new Set(['PostgreSQL']);
+    state.selectedTech.infrastructure = new Set(['Cloudflare Workers / Pages']);
+    state.selectedTech.testingTools = new Set(['Vitest']);
+    state.selectedTech.securityTools = new Set(['JWT / OAuth 2.0', 'RBAC (Control por Roles)']);
+    renderTechSelectors();
+    if (!f.techJustification.value) f.techJustification.value = 'Stack moderno, tipado y simple de mantener.';
+  } else if (state.wizardStep === 2) {
+    if (!f.name.value) f.name.value = 'Mi Aplicación ASE 1.2';
+    if (!f.description.value) f.description.value = 'Plataforma web para gestionar procesos internos con trazabilidad y control de acceso.';
+    if (!f.riskJustification.value) f.riskJustification.value = 'Gestiona usuarios autenticados y base de datos operativa.';
+    if (!f.owner.value) f.owner.value = getActiveUser().name;
+  } else if (state.wizardStep === 3) {
+    if (!f.users.value) f.users.value = 'Administradores\nUsuarios registrados';
+    if (!f.requirements.value) f.requirements.value = 'Inicio de sesión seguro\nPanel de gestión principal';
+    if (!f.businessRules.value) f.businessRules.value = 'Validar permisos en servidor antes de cada cambio';
+    if (!f.acceptanceCriteria.value) f.acceptanceCriteria.value = 'Todas las pruebas unitarias e integración en verde';
+  } else if (state.wizardStep === 4) {
+    if (!f.entities.value) f.entities.value = 'Usuario\nProyecto\nRegistroAuditoria';
+    if (!f.securityControls.value) f.securityControls.value = 'Validación estricta de entradas\nLockfiles verificados\nProtección de secretos';
+  }
+  updateWizardCopilot();
+  showAlert(`Sugerencia aplicada al Paso ${state.wizardStep}.`);
+});
+
+document.querySelectorAll('.quick-add-chip').forEach((btn) => {
+  btn.addEventListener('click', () => {
+    const field = els.projectForm?.elements?.[btn.dataset.field];
+    if (!field) return;
+    const val = btn.dataset.val;
+    const current = field.value.trim();
+    if (!current.split('\n').map((x) => x.trim()).includes(val)) {
+      field.value = current ? `${current}\n${val}` : val;
+    }
+    updateWizardCopilot();
+  });
+});
 
 els.btnFillTemplate.addEventListener('click', () => {
   const f = els.projectForm;

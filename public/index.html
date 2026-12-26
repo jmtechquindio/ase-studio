@@ -238,13 +238,17 @@
         <div id="creator-card" class="card card-elevated wizard-card hidden">
           <div class="card-header">
             <div>
-              <span class="eyebrow">Asistente Guiado · Fases 1–5</span>
-              <h3>Nueva Aplicación bajo ASE 1.2</h3>
+              <span class="eyebrow">Asistente Interactivo de Creación · ASE 1.2</span>
+              <h3>Diseña tu nueva aplicación paso a paso</h3>
             </div>
             <div class="header-actions">
-              <button type="button" id="btn-fill-template" class="btn btn-secondary btn-sm">Cargar ejemplo</button>
+              <button type="button" id="btn-fill-template" class="btn btn-secondary btn-sm">Cargar ejemplo completo</button>
               <button type="button" id="btn-close-creator" class="btn btn-ghost btn-sm">Cerrar</button>
             </div>
+          </div>
+
+          <div class="wizard-progress-wrap" aria-hidden="true">
+            <div class="wizard-progress-fill" id="wizard-progress-fill"></div>
           </div>
 
           <div class="stepper" role="tablist" aria-label="Pasos del asistente">
@@ -254,7 +258,17 @@
             <button type="button" class="step-pill" data-step="4"><span>4</span> Datos y Seguridad</button>
           </div>
 
-          <form id="project-form">
+          <div class="wizard-coach-banner" id="wizard-coach-banner">
+            <div class="coach-avatar" aria-hidden="true">ASE</div>
+            <div class="coach-body">
+              <strong id="coach-title">Paso 1: Elige tus lenguajes, frameworks y utilidades</strong>
+              <p id="coach-message" class="muted">Antes de escribir código, define con qué herramientas vas a construir. Puedes usar un preset rápido o combinar tecnologías.</p>
+            </div>
+            <button type="button" id="btn-coach-suggest" class="btn btn-secondary btn-sm">Sugerir este paso</button>
+          </div>
+
+          <div class="wizard-split">
+            <form id="project-form">
             <!-- PASO 1: LENGUAJES, FRAMEWORKS, UTILIDADES, QA Y DEVOPS -->
             <div class="wizard-step active" data-step="1">
               <div class="toolbar-row" style="margin-bottom:0.85rem">
@@ -422,6 +436,13 @@
 
             <!-- PASO 3: REQUISITOS Y REGLAS -->
             <div class="wizard-step" data-step="3">
+              <div class="quick-chips-bar">
+                <span class="muted"><small>Agregar rápido:</small></span>
+                <button type="button" class="tech-chip quick-add-chip" data-field="requirements" data-val="Registro e inicio de sesión seguro">+ Auth segura</button>
+                <button type="button" class="tech-chip quick-add-chip" data-field="requirements" data-val="Panel de administración y reportes">+ Panel reportes</button>
+                <button type="button" class="tech-chip quick-add-chip" data-field="businessRules" data-val="Validar permisos en servidor antes de cada cambio">+ Permisos servidor</button>
+                <button type="button" class="tech-chip quick-add-chip" data-field="acceptanceCriteria" data-val="Todas las pruebas unitarias e integración en verde">+ Tests en verde</button>
+              </div>
               <div class="form-grid">
                 <label>Usuarios objetivo (uno por línea) <textarea name="users" rows="3" placeholder="Administradores&#10;Clientes finales"></textarea></label>
                 <label>Requisitos funcionales clave (uno por línea) <textarea name="requirements" rows="3" placeholder="Autenticación por rol&#10;Panel de métricas"></textarea></label>
@@ -436,6 +457,12 @@
 
             <!-- PASO 4: DATOS Y SEGURIDAD -->
             <div class="wizard-step" data-step="4">
+              <div class="quick-chips-bar">
+                <span class="muted"><small>Controles recomendados:</small></span>
+                <button type="button" class="tech-chip quick-add-chip" data-field="securityControls" data-val="Validación estricta de entradas y sanitización">+ Validación entradas</button>
+                <button type="button" class="tech-chip quick-add-chip" data-field="securityControls" data-val="Protección de secretos en variables de entorno">+ Secretos .env</button>
+                <button type="button" class="tech-chip quick-add-chip" data-field="securityControls" data-val="Lockfiles verificados y control de dependencias">+ Lockfiles</button>
+              </div>
               <div class="form-grid">
                 <label>Entidades del modelo de datos (una por línea) <textarea name="entities" rows="4" placeholder="Usuario&#10;Producto&#10;Pedido"></textarea></label>
                 <label>Controles de seguridad previstos <textarea name="securityControls" rows="4" placeholder="Validación estricta de entradas&#10;Lockfiles verificados"></textarea></label>
@@ -446,6 +473,15 @@
               </div>
             </div>
           </form>
+
+          <!-- COPILOTO EN VIVO ASE 1.2 -->
+          <aside class="wizard-copilot" id="wizard-copilot" aria-label="Resumen en vivo de la aplicación">
+            <span class="eyebrow">Copiloto en vivo ASE 1.2</span>
+            <h4 id="copilot-app-name">Tu nueva aplicación</h4>
+            <p class="muted" id="copilot-app-meta">Completa los pasos para ver el resumen técnico.</p>
+            <div class="copilot-checklist" id="copilot-checklist"></div>
+          </aside>
+          </div>
         </div>
 
         <div class="toolbar-row">
