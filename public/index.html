@@ -854,16 +854,31 @@
     </div>
   </div>
 
-  <!-- TOUR GUIADO INTERACTIVO -->
-  <div id="tour-popover" class="tour-popover hidden" role="dialog" aria-live="polite" aria-label="Tour guiado de ASE Studio">
+  <!-- BOTÓN FLOTANTE Y PANEL DEL ASISTENTE DE APRENDIZAJE -->
+  <button type="button" id="btn-floating-assistant" class="assistant-fab hidden" aria-label="Abrir Asistente de Aprendizaje ASE">
+    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M12 2a7 7 0 0 1 7 7c0 2.38-1.19 4.47-3 5.74V17a1 1 0 0 1-1 1H9a1 1 0 0 1-1-1v-2.26C6.19 13.47 5 11.38 5 9a7 7 0 0 1 7-7z"/><line x1="9" y1="21" x2="15" y2="21"/></svg>
+    <span>Asistente ASE</span>
+  </button>
+
+  <div id="tour-popover" class="tour-popover hidden" role="dialog" aria-live="polite" aria-label="Asistente de aprendizaje ASE Studio">
     <div class="tour-header">
-      <span class="eyebrow" id="tour-step-label">Paso 1 de 5</span>
-      <button type="button" id="tour-close" class="btn btn-ghost btn-sm">Cerrar</button>
+      <div>
+        <span class="eyebrow" id="tour-step-label">Lección 1 de 6</span>
+        <div class="assistant-progress-wrap"><div class="assistant-progress-bar" id="assistant-progress-bar"></div></div>
+      </div>
+      <button type="button" id="tour-close" class="btn btn-ghost btn-sm">Minimizar</button>
     </div>
+
+    <div class="assistant-pills" id="assistant-lesson-pills"></div>
+
     <h4 id="tour-title">Bienvenido a ASE Studio</h4>
     <p id="tour-desc" class="muted"></p>
+
+    <div class="assistant-tip-box" id="assistant-tip-box"></div>
+
     <div class="tour-actions">
       <button type="button" id="tour-prev" class="btn btn-secondary btn-sm">← Anterior</button>
+      <button type="button" id="tour-practice" class="btn btn-secondary btn-sm">Practicar aquí</button>
       <button type="button" id="tour-next" class="btn btn-primary btn-sm">Siguiente →</button>
     </div>
   </div>

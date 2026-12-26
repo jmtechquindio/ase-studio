@@ -197,8 +197,13 @@ const els = {
   tourTitle: document.getElementById('tour-title'),
   tourDesc: document.getElementById('tour-desc'),
   tourPrev: document.getElementById('tour-prev'),
+  tourPractice: document.getElementById('tour-practice'),
   tourNext: document.getElementById('tour-next'),
   tourClose: document.getElementById('tour-close'),
+  btnFloatingAssistant: document.getElementById('btn-floating-assistant'),
+  assistantProgressBar: document.getElementById('assistant-progress-bar'),
+  assistantLessonPills: document.getElementById('assistant-lesson-pills'),
+  assistantTipBox: document.getElementById('assistant-tip-box'),
 };
 
 function escapeHtml(value) {
@@ -1310,6 +1315,7 @@ function setSession(token, user) {
   localStorage.setItem(AUTH_TOKEN_KEY, token);
   els.authScreen.classList.add('hidden');
   els.appShell.classList.remove('hidden');
+  els.btnFloatingAssistant?.classList.remove('hidden');
 }
 
 function clearSession() {
@@ -1317,6 +1323,8 @@ function clearSession() {
   state.currentUser = null;
   localStorage.removeItem(AUTH_TOKEN_KEY);
   els.appShell.classList.add('hidden');
+  els.btnFloatingAssistant?.classList.add('hidden');
+  els.tourPopover?.classList.add('hidden');
   els.authScreen.classList.remove('hidden');
 }
 
@@ -1792,33 +1800,135 @@ els.btnDownloadDoc.addEventListener('click', () => {
   downloadMarkdown(state.activeDocName, state.activeDocs[state.activeDocName] || '');
 });
 
+const ASSISTANT_PROGRESS_KEY = 'ase_assistant_done_v1';
 const TOUR_STEPS = [
-  { tab: 'dashboard', target: '#dashboard-kpis', title: '1. Panel Principal ASE 1.2', desc: 'Resumen ejecutivo de estándares, proyectos, agentes IA configurados y hallazgos críticos.' },
-  { tab: 'projects', target: '#btn-toggle-creator', title: '2. Creación y Proyectos', desc: 'Registra apps bajo ASE 1.2 con aislamiento de datos por proyecto.' },
-  { tab: 'standard', target: '#standard-sections-list', title: '3. Estándar ASE 1.2 y Versiones', desc: 'Consulta capítulos, busca reglas y gestiona versiones con historial y diff.' },
-  { tab: 'agent', target: '#btn-copy-master-prompt', title: '4. Manual del Agente IA', desc: 'Configura la autonomía (Nivel 1, 2 o 3) y copia el Prompt Maestro listo para usar.' },
-  { tab: 'audits', target: '#live-verdict-box', title: '5. Auditoría ASE-AUD-01 (100 pts)', desc: 'Evalúa las 10 dimensiones con evidencia real, hallazgos críticos y exportación PDF.' },
+  {
+    id: 'lesson-1',
+    tab: 'dashboard',
+    target: '#dashboard-kpis',
+    title: '1. Tu Dashboard y Roles',
+    desc: 'Aquí ves tus proyectos asignados, acciones correctivas pendientes y el estado general de los estándares ASE 1.2.',
+    tip: 'Consejo: Cada rol (Administrador, Auditor, Desarrollador, Consulta) tiene permisos específicos validados en servidor.',
+  },
+  {
+    id: 'lesson-2',
+    tab: 'projects',
+    target: '#btn-toggle-creator',
+    title: '2. Lenguajes, Frameworks y Utilidades',
+    desc: 'Antes de programar, abre "Nueva App ASE 1.2" para elegir lenguajes, frameworks, bases de datos, utilidades, QA y DevOps en el Paso 1.',
+    tip: 'Consejo: Puedes usar los Presets rápidos (ej. Fullstack TS o Python + IA) o filtrar tecnologías por nombre.',
+    action: () => { els.creatorCard.classList.remove('hidden'); setWizardStep(1); },
+  },
+  {
+    id: 'lesson-3',
+    tab: 'projects',
+    target: '#projects-list',
+    title: '3. Documentación Automática por Proyecto',
+    desc: 'Al crear una app se generan 6 documentos Markdown (incluyendo ARCHITECTURE.md y PROMPT_ASE_1.2.md) aislados por proyecto.',
+    tip: 'Consejo: Haz clic en "Docs" en cualquier tarjeta para copiar o descargar los entregables.',
+  },
+  {
+    id: 'lesson-4',
+    tab: 'standard',
+    target: '#standard-sections-list',
+    title: '4. Estándar ASE 1.2 y Versiones',
+    desc: 'Consulta los 8 pilares, filtra requisitos obligatorios/recomendados, crea borradores y compara diferencias (Diff) entre versiones.',
+    tip: 'Consejo: Las versiones aprobadas son inmutables; para cambiarlas se crea un nuevo Borrador.',
+  },
+  {
+    id: 'lesson-5',
+    tab: 'agent',
+    target: '#btn-copy-master-prompt',
+    title: '5. Manual del Agente IA (ASE-IA-MAN-01)',
+    desc: 'Configura la autonomía (Nivel 1, 2 o 3) por proyecto y copia el Prompt Maestro listo para tu asistente de programación.',
+    tip: 'Consejo: El Nivel 2 (Controlado) es el predeterminado y nunca otorga permisos reales en servidor.',
+  },
+  {
+    id: 'lesson-6',
+    tab: 'audits',
+    target: '#live-verdict-box',
+    title: '6. Auditoría ASE-AUD-01 (100 puntos)',
+    desc: 'Evalúa las 10 dimensiones con evidencia verificable. Cero puntos sin evidencia; hallazgos críticos abiertos bloquean la aprobación.',
+    tip: 'Consejo: Usa "Exportar Informe PDF" para imprimir o guardar el dictamen oficial.',
+  },
 ];
-let tourIndex = -1;
+
+let tourIndex = 0;
+function getCompletedLessons() {
+  try {
+    return new Set(JSON.parse(localStorage.getItem(ASSISTANT_PROGRESS_KEY) || '[]'));
+  } catch { return new Set(); }
+}
+
+function markLessonDone(id) {
+  const done = getCompletedLessons();
+  done.add(id);
+  localStorage.setItem(ASSISTANT_PROGRESS_KEY, JSON.stringify(Array.from(done)));
+}
+
 function renderTourStep(i) {
-  if (i < 0 || i >= TOUR_STEPS.length) { els.tourPopover.classList.add('hidden'); return; }
+  if (i < 0 || i >= TOUR_STEPS.length) {
+    document.querySelectorAll('.tour-highlight').forEach((el) => el.classList.remove('tour-highlight'));
+    els.tourPopover.classList.add('hidden');
+    return;
+  }
   tourIndex = i;
   const s = TOUR_STEPS[i];
+  markLessonDone(s.id);
+  const done = getCompletedLessons();
+
   switchTab(s.tab);
   document.querySelectorAll('.tour-highlight').forEach((el) => el.classList.remove('tour-highlight'));
-  document.querySelector(s.target)?.classList.add('tour-highlight');
-  els.tourStepLabel.textContent = `Paso ${i + 1} de ${TOUR_STEPS.length}`;
+  const targetEl = document.querySelector(s.target);
+  if (targetEl) {
+    targetEl.classList.add('tour-highlight');
+    targetEl.scrollIntoView({ behavior: 'smooth', block: 'center' });
+  }
+
+  const pct = Math.round((done.size / TOUR_STEPS.length) * 100);
+  if (els.assistantProgressBar) els.assistantProgressBar.style.width = `${pct}%`;
+  els.tourStepLabel.textContent = `Lección ${i + 1} de ${TOUR_STEPS.length} · ${done.size}/${TOUR_STEPS.length} completadas`;
+
+  if (els.assistantLessonPills) {
+    els.assistantLessonPills.innerHTML = TOUR_STEPS.map((st, idx) => {
+      const cls = [
+        'assistant-pill',
+        idx === i ? 'active' : '',
+        done.has(st.id) ? 'done' : '',
+      ].filter(Boolean).join(' ');
+      return `<button type="button" class="${cls}" data-idx="${idx}">${idx + 1}</button>`;
+    }).join('');
+    els.assistantLessonPills.querySelectorAll('.assistant-pill').forEach((b) => {
+      b.addEventListener('click', () => renderTourStep(Number(b.dataset.idx)));
+    });
+  }
+
   els.tourTitle.textContent = s.title;
   els.tourDesc.textContent = s.desc;
+  if (els.assistantTipBox) els.assistantTipBox.textContent = s.tip;
   els.tourPrev.disabled = i === 0;
   els.tourNext.textContent = i === TOUR_STEPS.length - 1 ? 'Finalizar ✓' : 'Siguiente →';
   els.tourPopover.classList.remove('hidden');
 }
+
+els.btnFloatingAssistant?.addEventListener('click', () => {
+  if (els.tourPopover.classList.contains('hidden')) renderTourStep(tourIndex);
+  else {
+    document.querySelectorAll('.tour-highlight').forEach((el) => el.classList.remove('tour-highlight'));
+    els.tourPopover.classList.add('hidden');
+  }
+});
 els.btnStartTour?.addEventListener('click', () => renderTourStep(0));
 els.btnStartTourHelp?.addEventListener('click', () => renderTourStep(0));
 els.tourPrev?.addEventListener('click', () => renderTourStep(tourIndex - 1));
-els.tourNext?.addEventListener('click', () => (tourIndex >= TOUR_STEPS.length - 1 ? els.tourPopover.classList.add('hidden') : renderTourStep(tourIndex + 1)));
-els.tourClose?.addEventListener('click', () => { document.querySelectorAll('.tour-highlight').forEach((el) => el.classList.remove('tour-highlight')); els.tourPopover.classList.add('hidden'); });
+els.tourPractice?.addEventListener('click', () => {
+  const s = TOUR_STEPS[tourIndex];
+  switchTab(s.tab);
+  if (typeof s.action === 'function') s.action();
+  showAlert(`Practicando: ${s.title}`);
+});
+els.tourNext?.addEventListener('click', () => (tourIndex >= TOUR_STEPS.length - 1 ? renderTourStep(-1) : renderTourStep(tourIndex + 1)));
+els.tourClose?.addEventListener('click', () => renderTourStep(-1));
 els.helpGoCreate?.addEventListener('click', () => { switchTab('projects'); els.creatorCard.classList.remove('hidden'); });
 els.helpGoAgent?.addEventListener('click', () => switchTab('agent'));
 els.helpGoAudit?.addEventListener('click', () => switchTab('audits'));
